@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
-const commerceId = `browser-multitab-${crypto.randomUUID()}`;
+const commerceId = `browser-multitab-${randomUUID()}`;
 let server;
 let origin;
 let browser;
@@ -65,9 +66,9 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
     const second = await openTab();
 
     const results = await Promise.all([
-      first.evaluate(async () => window.CyberGrabOffline.enqueueLocalMutation(
+      first.evaluate(async (id) => window.CyberGrabOffline.enqueueLocalMutation(
         window.cyberGrabDb,
-        "browser-multitab-commerce",
+        id,
         {
           entity: "customer",
           entityId: "customer-from-tab-1",
@@ -75,10 +76,10 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
           payload: { name: "Onglet 1" },
           idempotencyKey: "browser-tab-1",
         },
-      )),
-      second.evaluate(async () => window.CyberGrabOffline.enqueueLocalMutation(
+      ), commerceId),
+      second.evaluate(async (id) => window.CyberGrabOffline.enqueueLocalMutation(
         window.cyberGrabDb,
-        "browser-multitab-commerce",
+        id,
         {
           entity: "customer",
           entityId: "customer-from-tab-2",
@@ -86,7 +87,7 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
           payload: { name: "Onglet 2" },
           idempotencyKey: "browser-tab-2",
         },
-      )),
+      ), commerceId),
     ]);
 
     assert.deepEqual(results.map((job) => job.sequence).sort(), [1, 2]);
@@ -104,10 +105,10 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
     const first = await openTab();
     const second = await openTab();
 
-    await first.evaluate(async () => {
+    await first.evaluate(async (id) => {
       await window.CyberGrabOffline.enqueueLocalMutation(
         window.cyberGrabDb,
-        "browser-multitab-commerce",
+        id,
         {
           entity: "product",
           entityId: "product-from-tab-1",
@@ -127,7 +128,7 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
           idempotencyKey: "claim-tab-2",
         },
       );
-    });
+    }, commerceId);
 
     const claims = await Promise.all([
       first.evaluate(() => window.CyberGrabOffline.claimNextOutboxJob(window.cyberGrabDb)),
