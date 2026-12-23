@@ -37,6 +37,12 @@ jobs:
       - name: Installer les dépendances
         run: npm ci --no-audit --no-fund
 
+      - name: Installer les outils de test IndexedDB
+        run: npm install --no-save --package-lock=false fake-indexeddb@6.2.4 tsx@4.23.0
+
+      - name: Tester l'outbox IndexedDB
+        run: npm run test:offline
+
       - name: Vérifier ESLint
         run: npm run lint
 
