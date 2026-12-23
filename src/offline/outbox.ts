@@ -129,6 +129,7 @@ export async function enqueueLocalMutation(
     status: "pending",
     nextAttemptAt: now.getTime(),
     leaseUntil: null,
+    leaseToken: null,
   };
 
   records.put(record);
@@ -219,6 +220,7 @@ export async function claimNextOutboxJob(
     ...candidate,
     status: "processing",
     leaseUntil: now + leaseDurationMs,
+    leaseToken: createId(),
   };
   store.put(claimed);
   await completed;
@@ -228,6 +230,7 @@ export async function claimNextOutboxJob(
 export async function markOutboxJobFailed(
   db: CommerceDatabase,
   jobId: string,
+  leaseToken: string,
   error: string,
   now = Date.now(),
 ): Promise<void> {
@@ -235,7 +238,12 @@ export async function markOutboxJobFailed(
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
-  if (job) {
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+    transaction.abort();
+    await completed.catch(() => undefined);
+    throw new Error("Bail expiré ou invalide : le job n'est plus détenu par ce worker.");
+  }
+  {
     const attempts = job.attempts + 1;
     const delay = Math.min(1_000 * 2 ** Math.min(attempts - 1, 8), 300_000);
     store.put({
@@ -244,6 +252,7 @@ export async function markOutboxJobFailed(
       status: "failed",
       nextAttemptAt: now + delay,
       leaseUntil: null,
+      leaseToken: null,
       lastError: error.slice(0, 500),
     } satisfies OutboxJob);
   }
@@ -253,17 +262,24 @@ export async function markOutboxJobFailed(
 export async function markOutboxJobConflict(
   db: CommerceDatabase,
   jobId: string,
+  leaseToken: string,
   reason: string,
 ): Promise<void> {
   const transaction = db.transaction(OUTBOX_STORE, "readwrite");
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
-  if (job) {
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+    transaction.abort();
+    await completed.catch(() => undefined);
+    throw new Error("Bail expiré ou invalide : le job n'est plus détenu par ce worker.");
+  }
+  {
     store.put({
       ...job,
       status: "conflict",
       leaseUntil: null,
+      leaseToken: null,
       lastError: reason.slice(0, 500),
     } satisfies OutboxJob);
   }
@@ -273,12 +289,10 @@ export async function markOutboxJobConflict(
 export async function acknowledgeOutboxJob(
   db: CommerceDatabase,
   jobId: string,
-  serverVersion?: number,
+  leaseToken: string,
+  serverVersion: number,
 ): Promise<void> {
-  if (
-    serverVersion !== undefined &&
-    (!Number.isInteger(serverVersion) || serverVersion < 0)
-  ) {
+  if (!Number.isInteger(serverVersion) || serverVersion < 0) {
     throw new Error("serverVersion doit être un entier positif ou nul.");
   }
   const transaction = db.transaction(
@@ -289,35 +303,47 @@ export async function acknowledgeOutboxJob(
   const outbox = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(outbox.get(jobId));
 
-  if (job) {
-    const records = transaction.objectStore(RECORDS_STORE);
-    const record = await requestResult<LocalRecord | undefined>(
-      records.get([job.entity, job.entityId]),
-    );
-    if (record) {
-      records.put({
-        ...record,
-        dirty: record.version !== job.localVersion,
-        serverVersion:
-          serverVersion !== undefined ? serverVersion : record.serverVersion,
-      } satisfies LocalRecord);
-    }
-
-    if (serverVersion !== undefined) {
-      const queuedJobs = await requestResult<OutboxJob[]>(outbox.getAll());
-      for (const queued of queuedJobs) {
-        if (
-          queued.entity === job.entity &&
-          queued.entityId === job.entityId &&
-          queued.id !== job.id &&
-          queued.baseVersion === job.baseVersion &&
-          (queued.status === "pending" || queued.status === "failed")
-        ) {
-          outbox.put({ ...queued, baseVersion: serverVersion });
-        }
-      }
-    }
-    outbox.delete(jobId);
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+    transaction.abort();
+    await completed.catch(() => undefined);
+    throw new Error("Bail expiré ou invalide : l'acquittement est refusé.");
   }
+  if (job.baseVersion !== null && serverVersion < job.baseVersion) {
+    transaction.abort();
+    await completed.catch(() => undefined);
+    throw new Error("La version serveur reçue est antérieure à la version de base.");
+  }
+
+  const records = transaction.objectStore(RECORDS_STORE);
+  const record = await requestResult<LocalRecord | undefined>(
+    records.get([job.entity, job.entityId]),
+  );
+  if (record) {
+    if (record.serverVersion !== null && serverVersion < record.serverVersion) {
+      transaction.abort();
+      await completed.catch(() => undefined);
+      throw new Error("Refus d'une régression de version serveur locale.");
+    }
+    records.put({
+      ...record,
+      dirty: record.version !== job.localVersion,
+      serverVersion,
+    } satisfies LocalRecord);
+  }
+
+  const queuedJobs = await requestResult<OutboxJob[]>(outbox.getAll());
+  for (const queued of queuedJobs) {
+    if (
+      queued.entity === job.entity &&
+      queued.entityId === job.entityId &&
+      queued.id !== job.id &&
+      queued.baseVersion === job.baseVersion &&
+      (queued.status === "pending" || queued.status === "failed")
+    ) {
+      outbox.put({ ...queued, baseVersion: serverVersion });
+    }
+  }
+
+  outbox.delete(jobId);
   await completed;
 }
