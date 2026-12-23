@@ -35,4 +35,6 @@ jobs:
           git add package-lock.json
           git diff --cached --quiet && exit 0
           git commit -m "chore: ajouter le verrouillage npm reproductible"
+          git fetch origin chore/generate-package-lock
+          git rebase origin/chore/generate-package-lock
           git push origin HEAD:chore/generate-package-lock
