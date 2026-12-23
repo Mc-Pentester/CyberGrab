@@ -9,8 +9,17 @@ import {
 import type {
   EnqueueMutationInput,
   LocalRecord,
+  OfflineEntity,
   OutboxJob,
 } from "./types";
+
+const ALLOWED_OFFLINE_ENTITIES = new Set<OfflineEntity>([
+  "customer",
+  "product",
+  "inventory-adjustment",
+  "order",
+  "service-request",
+]);
 
 function createId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -20,7 +29,15 @@ function createId(): string {
 }
 
 function validateInput(input: EnqueueMutationInput): void {
-  if (!input.entityId.trim()) throw new Error("entityId est obligatoire.");
+  if (!ALLOWED_OFFLINE_ENTITIES.has(input.entity)) {
+    throw new Error("Cette entité n'est pas autorisée dans le stockage hors ligne.");
+  }
+  if (!["create", "update", "delete"].includes(input.operation)) {
+    throw new Error("Cette opération hors ligne n'est pas autorisée.");
+  }
+  if (typeof input.entityId !== "string" || !input.entityId.trim()) {
+    throw new Error("entityId est obligatoire.");
+  }
   if (input.idempotencyKey !== undefined && !input.idempotencyKey.trim()) {
     throw new Error("idempotencyKey ne peut pas être vide.");
   }
@@ -32,6 +49,9 @@ function validateInput(input: EnqueueMutationInput): void {
   }
   if (input.payload !== null) {
     const serialized = JSON.stringify(input.payload);
+    if (typeof serialized !== "string") {
+      throw new Error("Le payload doit être une valeur JSON valide.");
+    }
     if (serialized.length > 256_000) {
       throw new Error("Le payload local dépasse la limite de 256 Ko.");
     }
