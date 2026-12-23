@@ -123,7 +123,7 @@ describe("Outbox IndexedDB — intégration", () => {
       baseVersion: 0,
       expectedLocalVersion: 1,
     });
-    await acknowledgeOutboxJob(db, claim!.id, claim!.leaseToken!, 1);
+    await acknowledgeOutboxJob(db, claim!.id, claim!.leaseToken!, 1, 2_001);
 
     const remaining = await listOutboxJobs(db);
     assert.equal(remaining.length, 1);
