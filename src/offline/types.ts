@@ -44,6 +44,7 @@ export interface OutboxJob {
   status: OutboxStatus;
   nextAttemptAt: number;
   leaseUntil: number | null;
+  leaseToken: string | null;
   lastError?: string;
 }
 
