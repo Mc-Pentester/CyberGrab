@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const sectors = [
   {
     title: "Restaurants et cafés",
@@ -25,9 +27,9 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-950 text-white">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-        <a href="/" className="text-xl font-bold tracking-tight">
+        <Link href="/" className="text-xl font-bold tracking-tight">
           Cyber<span className="text-cyan-400">Grab</span>
-        </a>
+        </Link>
         <span className="rounded-full border border-white/15 px-4 py-2 text-sm text-slate-300">
           Plateforme de gestion commerciale
         </span>
