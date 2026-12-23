@@ -15,17 +15,17 @@ Cette livraison fournit une première couche technique réutilisable. Elle ne co
 
 Les opérations admises sont limitées à des entités métier explicitement énumérées. Les paiements ne sont pas un type d'entité accepté par cette API.
 
-Une modification ou suppression exige un enregistrement local existant. Si une version de base est fournie, elle doit correspondre à la version locale courante. Les créations ne peuvent pas écraser une entité déjà présente et non supprimée.
+Une modification ou suppression exige un enregistrement local existant. La version serveur (`baseVersion`) est conservée séparément de la révision locale (`version`). Pour une protection optimiste locale, l'appelant peut fournir `expectedLocalVersion`, qui doit correspondre à la révision locale courante. Les créations ne peuvent pas écraser une entité déjà présente et non supprimée.
 
 Chaque mutation reçoit une clé d'idempotence UUID générée côté client. Une clé fournie par l'appelant doit être non vide et est protégée par un index unique dans IndexedDB.
 
 ## Traitement de l'outbox
 
 - La prise d'un job pose un bail temporaire afin qu'un job bloqué par un arrêt du navigateur puisse être repris après expiration.
-- Les jobs sont ordonnés par entité et identifiant d'entité : un job antérieur non acquitté bloque les suivants de la même entité.
+- Chaque job reçoit un numéro de séquence transactionnel monotone partagé entre les onglets du même commerce. Les jobs sont ordonnés par entité et identifiant : un job antérieur non acquitté bloque les suivants de la même entité.
 - Les erreurs temporaires utilisent un backoff exponentiel plafonné à cinq minutes.
 - Un conflit est conservé dans l'outbox et bloque les mutations suivantes de la même entité jusqu'à une résolution explicite.
-- L'acquittement retire le job et ne marque la ligne locale comme propre que si aucune mutation plus récente n'a remplacé sa version locale.
+- L'acquittement met à jour la version serveur, rebascule les jobs suivants de la même entité sur cette version serveur et ne marque la ligne locale comme propre que si aucune mutation plus récente n'a remplacé sa révision locale.
 
 ## Limites actuelles
 
