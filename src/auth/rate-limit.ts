@@ -92,8 +92,11 @@ export async function consumeLoginAttemptLimits(input: {
 
   const clientIp = input.clientIp.trim();
   if (isIP(clientIp) === 0) throw new Error("Adresse IP cliente invalide.");
+  const canonicalClientIp = isIP(clientIp) === 6
+    ? new URL(`http://[${clientIp}]/`).hostname.slice(1, -1)
+    : clientIp;
   const accountKey = hashIdentifier("account", input.accountIdentifier, secret);
-  const ipKey = hashIdentifier("ip", clientIp, secret);
+  const ipKey = hashIdentifier("ip", canonicalClientIp, secret);
 
   return prisma.$transaction(async (tx) => {
     const account = await consumeBucket(tx, accountKey, windowMs, now);
