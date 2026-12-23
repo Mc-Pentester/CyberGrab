@@ -24,7 +24,7 @@ Chaque mutation reçoit une clé d'idempotence UUID générée côté client. Un
 - La prise d'un job pose un bail temporaire afin qu'un job bloqué par un arrêt du navigateur puisse être repris après expiration.
 - Chaque job reçoit un numéro de séquence transactionnel monotone partagé entre les onglets du même commerce. Les jobs sont ordonnés par entité et identifiant : un job antérieur non acquitté bloque les suivants de la même entité.
 - Les erreurs temporaires utilisent un backoff exponentiel plafonné à cinq minutes.
-- Un conflit est conservé dans l'outbox et bloque les mutations suivantes de la même entité jusqu'à une résolution explicite via `resolveOutboxConflict`, après récupération et validation de la dernière version serveur.
+- Un conflit est conservé dans l'outbox et bloque les mutations suivantes de la même entité. Aucune relance automatique ne réécrit les données : la résolution métier explicite reste à implémenter avant d'activer un module.
 - Les payloads sont limités à 256 Ko pour éviter qu'une opération unique monopolise le stockage local.
 - L'acquittement met à jour la version serveur, rebascule les jobs suivants de la même entité sur cette version serveur et ne marque la ligne locale comme propre que si aucune mutation plus récente n'a remplacé sa révision locale.
 
