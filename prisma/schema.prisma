@@ -110,6 +110,17 @@ model PasswordResetToken {
   @@map("password_reset_tokens")
 }
 
+model LoginRateLimit {
+  keyHash         String   @id @map("key_hash") @db.VarChar(64)
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  attempts        Int      @default(0)
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+  updatedAt       DateTime @map("updated_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("login_rate_limits")
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   commerceId String   @map("commerce_id")
