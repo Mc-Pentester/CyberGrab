@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/real-authentication
+      - feat/authentication-core
     paths:
       - package.json
       - package-lock.json

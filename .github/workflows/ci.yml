@@ -74,6 +74,9 @@ jobs:
       - name: Tester le contrat de synchronisation serveur
         run: npm run test:sync:protocol
 
+      - name: Tester les fondations de sécurité de l’authentification
+        run: npm run test:auth
+
       - name: Vérifier ESLint
         run: npm run lint
 
