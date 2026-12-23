@@ -136,7 +136,7 @@ export function parsePushRequest(value: unknown): PushRequest {
     if (typeof candidate.operation !== "string" || !OPERATIONS.has(candidate.operation as MutationOperation)) {
       throw new Error("Opération de synchronisation non autorisée.");
     }
-    if (candidate.operation === "delete" ? candidate.payload !== null : !isJsonValue(candidate.payload)) {
+    if (candidate.operation === "delete" ? candidate.payload !== null : candidate.payload === null || !isJsonValue(candidate.payload)) {
       throw new Error("Payload invalide pour cette opération.");
     }
     if (candidate.payload !== null && JSON.stringify(candidate.payload).length > MAX_SYNC_PAYLOAD_BYTES) {
