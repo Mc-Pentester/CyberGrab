@@ -61,6 +61,10 @@ test("refuse les payloads trop volumineux et les versions invalides", () => {
     () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, baseVersion: -1 }] }),
     /baseVersion/,
   );
+  assert.throws(
+    () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, payload: "é".repeat(130_000) }] }),
+    /256 Ko/,
+  );
 });
 
 test("borne la taille des lots push", () => {
