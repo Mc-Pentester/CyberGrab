@@ -238,7 +238,7 @@ export async function markOutboxJobFailed(
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
-  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken || job.leaseUntil === null || job.leaseUntil <= now) {
     transaction.abort();
     await completed.catch(() => undefined);
     throw new Error("Bail expiré ou invalide : le job n'est plus détenu par ce worker.");
@@ -264,12 +264,13 @@ export async function markOutboxJobConflict(
   jobId: string,
   leaseToken: string,
   reason: string,
+  now = Date.now(),
 ): Promise<void> {
   const transaction = db.transaction(OUTBOX_STORE, "readwrite");
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
-  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken || job.leaseUntil === null || job.leaseUntil <= now) {
     transaction.abort();
     await completed.catch(() => undefined);
     throw new Error("Bail expiré ou invalide : le job n'est plus détenu par ce worker.");
@@ -291,6 +292,7 @@ export async function acknowledgeOutboxJob(
   jobId: string,
   leaseToken: string,
   serverVersion: number,
+  now = Date.now(),
 ): Promise<void> {
   if (!Number.isInteger(serverVersion) || serverVersion < 0) {
     throw new Error("serverVersion doit être un entier positif ou nul.");
@@ -303,7 +305,7 @@ export async function acknowledgeOutboxJob(
   const outbox = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(outbox.get(jobId));
 
-  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken) {
+  if (!job || job.status !== "processing" || job.leaseToken !== leaseToken || job.leaseUntil === null || job.leaseUntil <= now) {
     transaction.abort();
     await completed.catch(() => undefined);
     throw new Error("Bail expiré ou invalide : l'acquittement est refusé.");
