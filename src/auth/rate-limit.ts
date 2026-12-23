@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../server/prisma";
 
@@ -89,8 +90,10 @@ export async function consumeLoginAttemptLimits(input: {
     throw new Error("Configuration de limitation de connexion invalide.");
   }
 
+  const clientIp = input.clientIp.trim();
+  if (isIP(clientIp) === 0) throw new Error("Adresse IP cliente invalide.");
   const accountKey = hashIdentifier("account", input.accountIdentifier, secret);
-  const ipKey = hashIdentifier("ip", input.clientIp, secret);
+  const ipKey = hashIdentifier("ip", clientIp, secret);
 
   return prisma.$transaction(async (tx) => {
     const account = await consumeBucket(tx, accountKey, windowMs, now);
