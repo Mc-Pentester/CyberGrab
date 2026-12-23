@@ -58,6 +58,10 @@ Un même appareil peut servir plusieurs commerces sans mélange des données. L'
 ### Synchronisation
 Voir [docs/offline-sync.md](offline-sync.md) pour les détails complets sur la synchronisation offline.
 
+## Norme Mobile First
+
+Le Mobile First est une norme obligatoire pour toute interface et tout module. Les règles de conception, d'accessibilité, de performance, de validation responsive et de compatibilité local-first sont définies dans [la norme de développement Mobile First](mobile-first-standard.md). Toute PR frontend doit utiliser la checklist `.github/pull_request_template.md` et documenter toute dérogation.
+
 ## Principes directeurs
 
 1. **Mobile-first** — chaque écran et fonctionnalité est d'abord conçu pour mobile.
