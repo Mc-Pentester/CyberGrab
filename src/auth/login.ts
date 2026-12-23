@@ -49,7 +49,7 @@ export async function authenticateCredentials(input: {
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     !input.password ||
     input.password.length > 1024 ||
-    !/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(commerceSlug)
+    !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(commerceSlug)
   ) {
     throw new InvalidCredentialsError();
   }
