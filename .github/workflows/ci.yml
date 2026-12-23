@@ -20,6 +20,22 @@ jobs:
   validate:
     name: Validation (Node.js ${{ matrix.node-version }})
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: cybergrab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d cybergrab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/cybergrab?schema=public
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +54,10 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Valider le schéma Prisma
-        run: DATABASE_URL="postgresql://ci:ci@localhost:5432/cybergrab?schema=public" npx --yes prisma@6.19.0 validate --schema prisma/schema.prisma
+        run: npx --yes prisma@6.19.0 validate --schema prisma/schema.prisma
+
+      - name: Tester les migrations sur PostgreSQL 16
+        run: npx --yes prisma@6.19.0 migrate deploy --schema prisma/schema.prisma
 
       - name: Installer les outils de test IndexedDB
         run: npm install --no-save --package-lock=false fake-indexeddb@6.2.4 tsx@4.23.0 esbuild@0.25.12 playwright@1.57.0
