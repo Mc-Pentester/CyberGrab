@@ -12,7 +12,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts"
+    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts",
+    "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",

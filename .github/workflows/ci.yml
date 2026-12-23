@@ -19,7 +19,7 @@ concurrency:
 jobs:
   validate:
     name: Validation (Node.js ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -38,10 +38,16 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Installer les outils de test IndexedDB
-        run: npm install --no-save --package-lock=false fake-indexeddb@6.2.4 tsx@4.23.0
+        run: npm install --no-save --package-lock=false fake-indexeddb@6.2.4 tsx@4.23.0 esbuild@0.25.12 playwright@1.57.0
+
+      - name: Installer Chromium pour les tests navigateur
+        run: npx playwright install --with-deps chromium
 
       - name: Tester l'outbox IndexedDB
         run: npm run test:offline
+
+      - name: Tester IndexedDB dans plusieurs onglets Chromium
+        run: npm run test:offline:browser
 
       - name: Vérifier ESLint
         run: npm run lint
