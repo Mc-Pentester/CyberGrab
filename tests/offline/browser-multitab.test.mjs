@@ -119,7 +119,7 @@ describe("IndexedDB réel — coordination multi-onglets", () => {
       );
       await window.CyberGrabOffline.enqueueLocalMutation(
         window.cyberGrabDb,
-        "browser-multitab-commerce",
+        id,
         {
           entity: "product",
           entityId: "product-from-tab-2",
