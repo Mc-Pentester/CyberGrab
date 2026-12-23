@@ -1,41 +1,59 @@
 # Fondation du service d'authentification
 
-## Périmètre livré dans cette étape
+## Services et sessions
 
-- Client Prisma unique côté serveur, réutilisé en développement pour éviter les connexions multiples lors du rechargement.
+- Client Prisma unique côté serveur.
 - Hachage et vérification des mots de passe Argon2id (19 MiB, 2 itérations, parallélisme 1).
 - Normalisation des e-mails et politique de mot de passe de 12 à 128 caractères Unicode.
-- Jetons de session aléatoires de 256 bits ; seule l'empreinte SHA-256 est persistée dans sessions.
+- Jetons de session aléatoires de 256 bits ; seule l'empreinte SHA-256 est persistée dans PostgreSQL.
 - Sessions limitées à 12 heures, liées à un utilisateur, un commerce et un membership précis.
 - Vérification de l'état utilisateur, commerce et membership à chaque résolution de session ; expiration et révocation côté serveur.
-- Écriture de lastSeenAt limitée à une fois toutes les cinq minutes.
+- Cookie `cybergrab_session` HttpOnly, SameSite=Lax, Path=/ et Secure en production.
+- Aucun jeton d'authentification dans localStorage, IndexedDB, outbox ou cache Service Worker.
 
 ## Limitation persistante des tentatives
 
-Le compteur login_rate_limits est stocké dans PostgreSQL et partagé entre toutes les instances. Les incréments utilisent INSERT ... ON CONFLICT DO UPDATE dans une transaction : les requêtes concurrentes ne peuvent pas contourner le seuil.
+Le compteur `login_rate_limits` est stocké dans PostgreSQL et partagé entre toutes les instances. Les incréments utilisent `INSERT ... ON CONFLICT DO UPDATE` dans une transaction.
 
 Valeurs par défaut :
 - 5 tentatives par identifiant de compte sur 15 minutes ;
 - 20 tentatives par adresse IP sur 15 minutes.
 
-Les identifiants sont HMAC-SHA-256 avec un secret serveur distinct. Aucune adresse IP ni adresse e-mail brute n'est enregistrée dans cette table. Le secret LOGIN_RATE_LIMIT_SECRET doit contenir au moins 32 octets aléatoires ; le service échoue explicitement si le secret est absent ou trop court.
+Les identifiants sont HMAC-SHA-256 avec un secret serveur distinct. Aucune adresse IP ni adresse e-mail brute n'est enregistrée. `LOGIN_RATE_LIMIT_SECRET` doit contenir au moins 32 octets aléatoires. Les adresses IPv6 sont normalisées avant calcul du compteur.
 
-authenticateCredentials consomme les deux compteurs avant toute recherche de compte et exige une IP cliente canonique. L'endpoint devra transmettre une adresse IP issue du socket ou d'un proxy explicitement approuvé. Le service ne lit volontairement pas X-Forwarded-For ni aucun en-tête client. Ne jamais faire confiance à ces en-têtes sans configuration explicite des proxies de confiance. Une limite atteinte produit LoginRateLimitExceededError avec le délai de réessai, que la future route devra traduire en HTTP 429 et Retry-After.
+Le nettoyage borné des lignes expirées est disponible via `pruneExpiredLoginRateLimits` ; il devra être planifié côté exploitation.
 
-Le nettoyage des lignes expirées est disponible via pruneExpiredLoginRateLimits ; il devra être planifié côté exploitation.
+## Protections des mutations HTTP
 
-## Limites explicites
+Les routes de connexion et de déconnexion exigent :
+1. un en-tête `Origin` présent et égal à l'origine canonique de l'application ;
+2. si `Sec-Fetch-Site` est présent, sa valeur doit être `same-origin` ou `none` ;
+3. pour la connexion, un corps JSON uniquement, limité à 16 Kio ;
+4. des réponses avec `Cache-Control: no-store`.
 
-Cette étape ne publie pas encore de routes HTTP et ne crée aucun compte. Les fonctions de service sont une fondation serveur, pas un parcours d'authentification utilisable en production.
+Une origine absente, invalide ou différente est rejetée en HTTP 403. Les requêtes cross-site et same-site provenant d'une autre origine sont également rejetées. Cette protection s'applique à la connexion et à la déconnexion ; la consultation de session est un GET sans mutation et n'expose jamais le jeton.
 
-Avant d'exposer une route de connexion, les lots suivants doivent être livrés et testés :
-1. Vérification stricte de l'en-tête Origin/Fetch Metadata pour les mutations et politique CSRF documentée.
-2. Routes de connexion, session courante et déconnexion avec cookie HttpOnly, SameSite=Lax, Secure en production, Path=/.
-3. Création initiale du commerce et de son propriétaire par un flux contrôlé ; pas d'inscription publique implicite.
-4. Tests d'intégration PostgreSQL des sessions, de la révocation, de l'isolation commerce/membership et des comptes désactivés.
+En production, `APP_ORIGIN` doit être configuré avec l'origine publique exacte, sans chemin, par exemple `https://app.example.com`. L'application refuse le parcours de mutation si cette configuration manque ou est invalide.
 
-Aucun jeton d'authentification ne doit être placé dans localStorage, IndexedDB, outbox ou cache Service Worker. La PWA existante et ses mécanismes hors ligne ne sont pas modifiés.
+## Adresse IP et proxy de confiance
 
-## Frontière serveur
+Le runtime Next.js ne fournit pas directement l'adresse distante du socket dans un handler App Router. La route de connexion n'utilise donc jamais `X-Forwarded-For`. En production, `TRUSTED_CLIENT_IP_HEADER` doit désigner l'un des en-têtes autorisés : `x-real-ip`, `cf-connecting-ip` ou `true-client-ip`.
 
-Les modules d'authentification qui accèdent à Prisma ou aux secrets serveur importent server-only. Ce paquet est une dépendance de production déclarée dans package.json et verrouillée dans package-lock.json afin que la frontière serveur soit vérifiable aussi bien au build que dans les tests Node exécutés avec la condition react-server.
+**Condition impérative :** le proxy/ingress en amont doit supprimer toute valeur entrante de cet en-tête et injecter lui-même l'adresse IP réelle du client. Ne configurez pas ce paramètre si cette garantie n'est pas assurée. Une valeur absente, multiple ou invalide provoque un refus fermé (HTTP 503), plutôt que de désactiver la limite IP. En développement non-production, l'adresse de boucle locale est utilisée si aucun en-tête de confiance n'est configuré.
+
+## Routes exposées
+
+- `POST /api/auth/login` : reçoit `email`, `password`, `commerceSlug` en JSON ; renvoie les informations publiques de session et pose le cookie HttpOnly. Le jeton n'est jamais inclus dans le JSON. Échecs : 400, 401, 403, 415, 429 (avec `Retry-After`) ou 503.
+- `GET /api/auth/session` : renvoie l'état de session, sans cache ; une session invalide entraîne la suppression du cookie.
+- `POST /api/auth/logout` : révoque la session côté serveur et supprime le cookie ; mutation protégée par Origin/Fetch Metadata.
+
+Aucune inscription publique ni création de commerce/propriétaire n'est exposée dans ce lot.
+
+## Limites et prochaines étapes
+
+- Le déploiement doit renseigner `APP_ORIGIN`, `LOGIN_RATE_LIMIT_SECRET`, `DATABASE_URL` et un `TRUSTED_CLIENT_IP_HEADER` correctement injecté par l'ingress avant d'activer la connexion en production.
+- La création initiale du commerce et de son propriétaire doit passer par un flux contrôlé, non public.
+- Les tests d'intégration PostgreSQL doivent couvrir création/résolution/révocation des sessions, isolation commerce/membership et comptes désactivés.
+- Ajouter ensuite l'interface de connexion mobile-first et les parcours de changement/réinitialisation de mot de passe.
+
+La PWA, son Service Worker, IndexedDB et l'outbox ne sont pas modifiés. Le Service Worker exclut déjà les chemins `/api/` de son cache.
