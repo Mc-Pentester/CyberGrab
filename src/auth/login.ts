@@ -56,13 +56,25 @@ export async function authenticateCredentials(input: {
 
   const user = await prisma.user.findUnique({
     where: { email },
-    include: {
+    select: {
+      id: true,
+      email: true,
+      passwordHash: true,
+      displayName: true,
+      disabledAt: true,
       memberships: {
         where: {
           active: true,
           commerce: { status: CommerceStatus.ACTIVE },
         },
-        include: { commerce: true },
+        select: {
+          id: true,
+          commerceId: true,
+          role: true,
+          commerce: {
+            select: { id: true, name: true, slug: true },
+          },
+        },
       },
     },
   });
