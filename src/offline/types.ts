@@ -38,6 +38,7 @@ export interface OutboxJob {
   payload: JsonValue | null;
   baseVersion: number | null;
   localVersion: number;
+  sequence: number;
   createdAt: string;
   attempts: number;
   status: OutboxStatus;
