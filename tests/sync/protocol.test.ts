@@ -38,6 +38,13 @@ test("refuse les entités de paiement et les opérations non autorisées", () =>
   );
 });
 
+test("refuse un payload null pour une création ou modification", () => {
+  assert.throws(
+    () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, payload: null }] }),
+    /Payload invalide/,
+  );
+});
+
 test("refuse les clés d'idempotence dupliquées dans un même lot", () => {
   assert.throws(
     () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [mutation, { ...mutation, entityId: "order-002" }] }),
