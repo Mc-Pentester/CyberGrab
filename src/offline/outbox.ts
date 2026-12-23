@@ -53,7 +53,7 @@ export async function enqueueLocalMutation(
   const jobId = createId();
   const idempotencyKey = input.idempotencyKey ?? createId();
   const transaction = db.transaction(
-    [RECORDS_STORE, OUTBOX_STORE],
+    [RECORDS_STORE, OUTBOX_STORE, "meta"],
     "readwrite",
   );
   const completed = transactionDone(transaction);
@@ -61,6 +61,11 @@ export async function enqueueLocalMutation(
   const current = await requestResult<LocalRecord | undefined>(
     records.get([input.entity, input.entityId]),
   );
+  const meta = transaction.objectStore("meta");
+  const sequenceEntry = await requestResult<{ key: string; value: number } | undefined>(
+    meta.get("outbox-sequence"),
+  );
+  const sequence = (sequenceEntry?.value ?? 0) + 1;
 
   if (input.operation === "create" && current && !current.deleted) {
     transaction.abort();
@@ -95,6 +100,7 @@ export async function enqueueLocalMutation(
     data: input.payload,
   };
 
+  meta.put({ key: "outbox-sequence", value: sequence });
   const job: OutboxJob = {
     id: jobId,
     idempotencyKey,
@@ -105,6 +111,7 @@ export async function enqueueLocalMutation(
     payload: input.payload,
     baseVersion: input.baseVersion ?? current?.serverVersion ?? null,
     localVersion,
+    sequence,
     createdAt: now.toISOString(),
     attempts: 0,
     status: "pending",
@@ -143,14 +150,14 @@ export async function claimNextOutboxJob(
   const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const jobs = await requestResult<OutboxJob[]>(store.getAll());
-  const ordered = jobs.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const ordered = jobs.sort((a, b) => a.sequence - b.sequence);
 
   const candidate = ordered.find((job) => {
     const earlierUnresolved = ordered.some(
       (other) =>
         other.entity === job.entity &&
         other.entityId === job.entityId &&
-        other.createdAt < job.createdAt,
+        other.sequence < job.sequence,
     );
     if (earlierUnresolved) return false;
 
