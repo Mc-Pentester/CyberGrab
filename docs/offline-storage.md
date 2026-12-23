@@ -21,12 +21,12 @@ Chaque mutation reçoit une clé d'idempotence UUID générée côté client. Un
 
 ## Traitement de l'outbox
 
-- La prise d'un job pose un bail temporaire afin qu'un job bloqué par un arrêt du navigateur puisse être repris après expiration.
+- La prise d'un job pose un bail temporaire et un jeton de possession aléatoire. À chaque reprise après expiration, le jeton change ; un ancien worker ne peut donc ni acquitter ni reclasser le job repris.
 - Chaque job reçoit un numéro de séquence transactionnel monotone partagé entre les onglets du même commerce. Les jobs sont ordonnés par entité et identifiant : un job antérieur non acquitté bloque les suivants de la même entité.
 - Les erreurs temporaires utilisent un backoff exponentiel plafonné à cinq minutes.
 - Un conflit est conservé dans l'outbox et bloque les mutations suivantes de la même entité. Aucune relance automatique ne réécrit les données : la résolution métier explicite reste à implémenter avant d'activer un module.
 - Les payloads sont limités à 256 Ko pour éviter qu'une opération unique monopolise le stockage local.
-- L'acquittement met à jour la version serveur, rebascule les jobs suivants de la même entité sur cette version serveur et ne marque la ligne locale comme propre que si aucune mutation plus récente n'a remplacé sa révision locale.
+- L'acquittement exige le jeton du bail actif et une version serveur. Les réponses tardives d'un ancien worker sont rejetées, les régressions de version serveur sont refusées, les jobs suivants sont rebasés et la ligne locale reste sale si une mutation plus récente existe.
 
 ## Limites actuelles
 
@@ -38,6 +38,6 @@ Chaque mutation reçoit une clé d'idempotence UUID générée côté client. Un
 
 ## Étapes de validation restantes
 
-Avant connexion des modules métier, ajouter des tests d'intégration dans un navigateur réel ou avec un IndexedDB simulé : transaction atomique, redémarrage, deux onglets, clés d'idempotence dupliquées, baux expirés, ordre par entité, conflits et mutations arrivant pendant un job en cours.
+Les tests d'intégration IndexedDB simulé couvrent désormais l'écriture atomique, les clés d'idempotence dupliquées, la reprise après expiration du bail, le rejet des réponses tardives, le maintien des mutations concurrentes, le rebasage de version, le blocage après conflit et la persistance après réouverture. Un test multi-onglets dans de vrais contextes navigateur reste à ajouter avant activation métier.
 
 La synchronisation serveur doit ensuite être conçue avec authentification, autorisation par commerce, déduplication persistante côté serveur et contrôle de version atomique. Aucun paiement ne sera confirmé ou rejoué hors ligne.
