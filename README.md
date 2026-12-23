@@ -30,6 +30,7 @@ La première couche IndexedDB cloisonnée par commerce, les lectures locales et 
 
 - [Architecture](docs/architecture.md)
 - [Norme obligatoire de développement Mobile First](docs/mobile-first-standard.md)
+- [Fondation d’interface Mobile First](docs/interface-foundation.md)
 - [Synchronisation hors ligne — exigences](docs/offline-sync.md)
 - [Fondation PWA — périmètre livré et limites](docs/pwa.md)
 - [Module Restaurant et QR par table](docs/restaurant-qr.md)
