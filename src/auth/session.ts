@@ -52,10 +52,20 @@ export async function resolveSession(token: string) {
 
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashSessionToken(token) },
-    include: {
-      user: true,
-      commerce: true,
-      membership: true,
+    select: {
+      id: true,
+      status: true,
+      expiresAt: true,
+      lastSeenAt: true,
+      user: {
+        select: { id: true, email: true, displayName: true, disabledAt: true },
+      },
+      commerce: {
+        select: { id: true, name: true, slug: true, status: true },
+      },
+      membership: {
+        select: { id: true, role: true, active: true },
+      },
     },
   });
 
