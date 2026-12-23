@@ -21,6 +21,7 @@ export interface LocalRecord {
   commerceId: string;
   entity: OfflineEntity;
   version: number;
+  serverVersion: number | null;
   updatedAt: string;
   dirty: boolean;
   deleted?: boolean;
@@ -51,5 +52,6 @@ export interface EnqueueMutationInput {
   operation: MutationOperation;
   payload: JsonValue | null;
   baseVersion?: number | null;
+  expectedLocalVersion?: number;
   idempotencyKey?: string;
 }
