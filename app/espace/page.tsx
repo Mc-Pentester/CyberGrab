@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LogoutButton } from "../components/logout-button";
@@ -21,7 +22,7 @@ export default async function WorkspacePage() {
   return (
     <main className="workspace-page">
       <header className="workspace-header">
-        <a className="brand" href="/">Cyber<span>Grab</span></a>
+        <Link className="brand" href="/">Cyber<span>Grab</span></Link>
         <LogoutButton />
       </header>
       <section className="workspace-card" aria-labelledby="workspace-title">
