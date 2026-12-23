@@ -1,6 +1,7 @@
 import {
   OUTBOX_STORE,
   RECORDS_STORE,
+  databaseName,
   type CommerceDatabase,
   requestResult,
   transactionDone,
@@ -41,15 +42,46 @@ export async function enqueueLocalMutation(
   input: EnqueueMutationInput,
 ): Promise<OutboxJob> {
   validateInput(input);
+  if (db.name !== databaseName(commerceId)) {
+    throw new Error("La base IndexedDB ne correspond pas au commerce actif.");
+  }
+
   const now = new Date();
-  const id = createId();
+  const jobId = createId();
   const idempotencyKey = input.idempotencyKey ?? createId();
+  const transaction = db.transaction(
+    [RECORDS_STORE, OUTBOX_STORE],
+    "readwrite",
+  );
+  const completed = transactionDone(transaction);
+  const records = transaction.objectStore(RECORDS_STORE);
+  const current = await requestResult<LocalRecord | undefined>(
+    records.get([input.entity, input.entityId]),
+  );
+
+  if (input.operation === "create" && current && !current.deleted) {
+    transaction.abort();
+    throw new Error("Cette entité existe déjà localement.");
+  }
+  if (input.operation !== "create" && !current) {
+    transaction.abort();
+    throw new Error("L'entité à modifier est introuvable localement.");
+  }
+  if (
+    current &&
+    input.baseVersion !== undefined &&
+    input.baseVersion !== null &&
+    current.version !== input.baseVersion
+  ) {
+    transaction.abort();
+    throw new Error("Conflit local : la version de base est obsolète.");
+  }
 
   const record: LocalRecord = {
     id: input.entityId,
     commerceId,
     entity: input.entity,
-    version: (input.baseVersion ?? 0) + 1,
+    version: (current?.version ?? input.baseVersion ?? 0) + 1,
     updatedAt: now.toISOString(),
     dirty: true,
     deleted: input.operation === "delete",
@@ -57,14 +89,14 @@ export async function enqueueLocalMutation(
   };
 
   const job: OutboxJob = {
-    id,
+    id: jobId,
     idempotencyKey,
     commerceId,
     entity: input.entity,
     entityId: input.entityId,
     operation: input.operation,
     payload: input.payload,
-    baseVersion: input.baseVersion ?? null,
+    baseVersion: input.baseVersion ?? current?.version ?? null,
     createdAt: now.toISOString(),
     attempts: 0,
     status: "pending",
@@ -72,13 +104,9 @@ export async function enqueueLocalMutation(
     leaseUntil: null,
   };
 
-  const transaction = db.transaction(
-    [RECORDS_STORE, OUTBOX_STORE],
-    "readwrite",
-  );
-  transaction.objectStore(RECORDS_STORE).put(record);
+  records.put(record);
   transaction.objectStore(OUTBOX_STORE).add(job);
-  await transactionDone(transaction);
+  await completed;
   return job;
 }
 
@@ -86,10 +114,11 @@ export async function listOutboxJobs(
   db: CommerceDatabase,
 ): Promise<OutboxJob[]> {
   const transaction = db.transaction(OUTBOX_STORE, "readonly");
+  const completed = transactionDone(transaction);
   const result = await requestResult<OutboxJob[]>(
     transaction.objectStore(OUTBOX_STORE).getAll(),
   );
-  await transactionDone(transaction);
+  await completed;
   return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
@@ -103,23 +132,32 @@ export async function claimNextOutboxJob(
   }
 
   const transaction = db.transaction(OUTBOX_STORE, "readwrite");
+  const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const jobs = await requestResult<OutboxJob[]>(store.getAll());
-  const candidate = jobs
-    .filter((job) => {
-      const expiredLease =
-        job.status === "processing" &&
-        job.leaseUntil !== null &&
-        job.leaseUntil <= now;
-      const ready =
-        (job.status === "pending" || job.status === "failed") &&
-        job.nextAttemptAt <= now;
-      return ready || expiredLease;
-    })
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+  const ordered = jobs.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const candidate = ordered.find((job) => {
+    const earlierUnresolved = ordered.some(
+      (other) =>
+        other.entity === job.entity &&
+        other.entityId === job.entityId &&
+        other.createdAt < job.createdAt,
+    );
+    if (earlierUnresolved) return false;
+
+    const expiredLease =
+      job.status === "processing" &&
+      job.leaseUntil !== null &&
+      job.leaseUntil <= now;
+    const ready =
+      (job.status === "pending" || job.status === "failed") &&
+      job.nextAttemptAt <= now;
+    return ready || expiredLease;
+  });
 
   if (!candidate) {
-    await transactionDone(transaction);
+    await completed;
     return null;
   }
 
@@ -129,7 +167,7 @@ export async function claimNextOutboxJob(
     leaseUntil: now + leaseDurationMs,
   };
   store.put(claimed);
-  await transactionDone(transaction);
+  await completed;
   return claimed;
 }
 
@@ -140,24 +178,22 @@ export async function markOutboxJobFailed(
   now = Date.now(),
 ): Promise<void> {
   const transaction = db.transaction(OUTBOX_STORE, "readwrite");
+  const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
-  if (!job) {
-    await transactionDone(transaction);
-    return;
+  if (job) {
+    const attempts = job.attempts + 1;
+    const delay = Math.min(1_000 * 2 ** Math.min(attempts - 1, 8), 300_000);
+    store.put({
+      ...job,
+      attempts,
+      status: "failed",
+      nextAttemptAt: now + delay,
+      leaseUntil: null,
+      lastError: error.slice(0, 500),
+    } satisfies OutboxJob);
   }
-
-  const attempts = job.attempts + 1;
-  const delay = Math.min(1_000 * 2 ** Math.min(attempts - 1, 8), 300_000);
-  store.put({
-    ...job,
-    attempts,
-    status: "failed",
-    nextAttemptAt: now + delay,
-    leaseUntil: null,
-    lastError: error.slice(0, 500),
-  } satisfies OutboxJob);
-  await transactionDone(transaction);
+  await completed;
 }
 
 export async function markOutboxJobConflict(
@@ -166,6 +202,7 @@ export async function markOutboxJobConflict(
   reason: string,
 ): Promise<void> {
   const transaction = db.transaction(OUTBOX_STORE, "readwrite");
+  const completed = transactionDone(transaction);
   const store = transaction.objectStore(OUTBOX_STORE);
   const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
   if (job) {
@@ -176,14 +213,36 @@ export async function markOutboxJobConflict(
       lastError: reason.slice(0, 500),
     } satisfies OutboxJob);
   }
-  await transactionDone(transaction);
+  await completed;
 }
 
 export async function acknowledgeOutboxJob(
   db: CommerceDatabase,
   jobId: string,
+  serverVersion?: number,
 ): Promise<void> {
-  const transaction = db.transaction(OUTBOX_STORE, "readwrite");
-  transaction.objectStore(OUTBOX_STORE).delete(jobId);
-  await transactionDone(transaction);
+  const transaction = db.transaction(
+    [OUTBOX_STORE, RECORDS_STORE],
+    "readwrite",
+  );
+  const completed = transactionDone(transaction);
+  const outbox = transaction.objectStore(OUTBOX_STORE);
+  const job = await requestResult<OutboxJob | undefined>(outbox.get(jobId));
+
+  if (job) {
+    const records = transaction.objectStore(RECORDS_STORE);
+    const record = await requestResult<LocalRecord | undefined>(
+      records.get([job.entity, job.entityId]),
+    );
+    if (record) {
+      records.put({
+        ...record,
+        dirty: false,
+        version:
+          serverVersion !== undefined ? serverVersion : record.version,
+      } satisfies LocalRecord);
+    }
+    outbox.delete(jobId);
+  }
+  await completed;
 }
