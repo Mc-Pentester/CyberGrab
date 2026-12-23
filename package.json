@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test:offline": "tsx --test tests/offline/outbox.integration.test.ts",
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
-    "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts"
+    "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
+    "test:ui:responsive": "node --test tests/ui/responsive.test.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",

@@ -60,3 +60,6 @@ jobs:
 
       - name: Construire l’application
         run: npm run build
+
+      - name: Tester l’interface responsive dans Chromium
+        run: npm run test:ui:responsive
