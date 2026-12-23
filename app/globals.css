@@ -135,7 +135,7 @@ button, input, select, textarea { font: inherit; }
 .table-scroll th, .table-scroll td { padding: .8rem 1rem; border-top: 1px solid var(--line); white-space: nowrap; }
 .table-scroll th { background: var(--surface-raised); font-size: .84rem; }
 .dialog-panel {
-  width: min( min(100% - 2rem, 36rem), 36rem); max-height: min(85dvh, 48rem);
+  width: min(36rem, calc(100% - 2rem)); max-height: min(85dvh, 48rem);
   padding: 0; border: 1px solid var(--line); border-radius: 1.1rem;
   background: var(--surface); color: var(--foreground);
 }
