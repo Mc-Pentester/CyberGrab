@@ -76,7 +76,7 @@ test("l'écran de connexion est utilisable sans débordement sur téléphone et 
     assert.equal(await page.getByRole("heading", { name: "Connectez-vous à votre commerce" }).count(), 1);
     assert.equal(await page.getByLabel("Identifiant du commerce").count(), 1);
     assert.equal(await page.getByLabel("Adresse e-mail").count(), 1);
-    assert.equal(await page.getByLabel("Mot de passe").count(), 1);
+    assert.equal(await page.getByLabel("Mot de passe", { exact: true }).count(), 1);
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,
