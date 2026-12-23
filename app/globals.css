@@ -113,6 +113,40 @@ button, input, select, textarea { font: inherit; }
 .site-footer { padding: 2rem var(--page-gutter); border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; text-align: center; }
 .mobile-nav { display: none; }
 
+
+.button--secondary { border: 1px solid var(--line); background: var(--surface-raised); color: var(--foreground); }
+.button--quiet { background: transparent; color: var(--foreground); }
+.button--secondary:hover, .button--quiet:hover { background: #213750; }
+.form-field { display: grid; gap: .4rem; }
+.form-field label { font-size: .92rem; font-weight: 700; }
+.form-input {
+  width: 100%; min-height: 2.9rem; padding: .7rem .85rem;
+  border: 1px solid #52657a; border-radius: .75rem;
+  background: #0b192a; color: var(--foreground);
+}
+.form-input::placeholder { color: #8293a8; }
+.form-input--error { border-color: #fb7185; }
+.form-hint, .form-error { margin: 0; font-size: .82rem; }
+.form-hint { color: var(--muted); }
+.form-error { color: #fda4af; }
+.table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: .9rem; }
+.table-scroll table { width: 100%; border-collapse: collapse; text-align: left; }
+.table-scroll caption { padding: .75rem; color: var(--muted); text-align: left; }
+.table-scroll th, .table-scroll td { padding: .8rem 1rem; border-top: 1px solid var(--line); white-space: nowrap; }
+.table-scroll th { background: var(--surface-raised); font-size: .84rem; }
+.dialog-panel {
+  width: min( min(100% - 2rem, 36rem), 36rem); max-height: min(85dvh, 48rem);
+  padding: 0; border: 1px solid var(--line); border-radius: 1.1rem;
+  background: var(--surface); color: var(--foreground);
+}
+.dialog-panel::backdrop { background: rgb(0 0 0 / 65%); backdrop-filter: blur(3px); }
+.dialog-panel__content { padding: clamp(1rem, 4vw, 1.5rem); }
+.dialog-panel__header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.dialog-panel__header h2 { margin: 0; font-size: 1.2rem; }
+@media (max-width: 480px) {
+  .table-scroll table { min-width: 36rem; }
+}
+
 @media (max-width: 760px) {
   html { scroll-padding-top: 4.5rem; }
   .site-header__inner { min-height: 3.9rem; }
