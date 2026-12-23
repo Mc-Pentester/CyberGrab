@@ -90,6 +90,7 @@ button, input, select, textarea { font: inherit; }
 }
 .hero-panel__note { margin: 1.25rem 0 0; color: var(--muted); font-size: .88rem; }
 .button {
+  border: 0; cursor: pointer;
   min-height: var(--touch-target); display: inline-flex; align-items: center;
   justify-content: center; padding: .8rem 1.15rem; border-radius: .85rem;
   font-weight: 800; text-decoration: none; transition: background .15s ease;
