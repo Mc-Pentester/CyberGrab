@@ -36,6 +36,7 @@ export interface OutboxJob {
   operation: MutationOperation;
   payload: JsonValue | null;
   baseVersion: number | null;
+  localVersion: number;
   createdAt: string;
   attempts: number;
   status: OutboxStatus;
