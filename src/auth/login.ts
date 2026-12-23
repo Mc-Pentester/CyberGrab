@@ -6,6 +6,7 @@ import {
   normalizeEmail,
   verifyPassword,
 } from "./password";
+import { consumeLoginAttemptLimits } from "./rate-limit";
 import { createSession } from "./session";
 import { prisma } from "../server/prisma";
 
@@ -35,14 +36,30 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
+export class LoginRateLimitExceededError extends Error {
+  constructor(public readonly retryAfterSeconds: number) {
+    super("Trop de tentatives de connexion. Réessayez plus tard.");
+    this.name = "LoginRateLimitExceededError";
+  }
+}
+
 export async function authenticateCredentials(input: {
   email: string;
   password: string;
   commerceSlug: string;
+  /** Canonical client IP supplied by a trusted ingress, never raw forwarded headers. */
+  clientIp: string;
 }): Promise<AuthenticatedSession> {
   const email = normalizeEmail(input.email);
-  const commerceSlug = input.commerceSlug.trim().toLowerCase();
+  const rateLimit = await consumeLoginAttemptLimits({
+    accountIdentifier: (email || "<empty>").slice(0, 254),
+    clientIp: input.clientIp,
+  });
+  if (!rateLimit.allowed) {
+    throw new LoginRateLimitExceededError(rateLimit.retryAfterSeconds);
+  }
 
+  const commerceSlug = input.commerceSlug.trim().toLowerCase();
   if (
     !email ||
     email.length > 254 ||
