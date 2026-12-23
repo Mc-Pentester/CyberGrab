@@ -104,6 +104,8 @@ function assertIdentifier(value: unknown, field: string, maxLength = 128): asser
   }
 }
 
+function assertVersion(value: unknown, field: string): asserts value is number;
+function assertVersion(value: unknown, field: string, nullable: true): asserts value is number | null;
 function assertVersion(value: unknown, field: string, nullable = false): asserts value is number | null {
   if (nullable && value === null) return;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
