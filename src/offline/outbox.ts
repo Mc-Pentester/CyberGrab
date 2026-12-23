@@ -30,6 +30,12 @@ function validateInput(input: EnqueueMutationInput): void {
   if (input.operation !== "delete" && input.payload === null) {
     throw new Error("Une création ou modification exige un payload.");
   }
+  if (input.payload !== null) {
+    const serialized = JSON.stringify(input.payload);
+    if (serialized.length > 256_000) {
+      throw new Error("Le payload local dépasse la limite de 256 Ko.");
+    }
+  }
   if (
     input.baseVersion !== undefined &&
     input.baseVersion !== null &&
@@ -264,11 +270,42 @@ export async function markOutboxJobConflict(
   await completed;
 }
 
+export async function resolveOutboxConflict(
+  db: CommerceDatabase,
+  jobId: string,
+  latestServerVersion: number,
+): Promise<void> {
+  if (!Number.isInteger(latestServerVersion) || latestServerVersion < 0) {
+    throw new Error("latestServerVersion doit être un entier positif ou nul.");
+  }
+  const transaction = db.transaction(OUTBOX_STORE, "readwrite");
+  const completed = transactionDone(transaction);
+  const store = transaction.objectStore(OUTBOX_STORE);
+  const job = await requestResult<OutboxJob | undefined>(store.get(jobId));
+  if (job?.status === "conflict") {
+    store.put({
+      ...job,
+      baseVersion: latestServerVersion,
+      status: "pending",
+      nextAttemptAt: Date.now(),
+      leaseUntil: null,
+      lastError: undefined,
+    } satisfies OutboxJob);
+  }
+  await completed;
+}
+
 export async function acknowledgeOutboxJob(
   db: CommerceDatabase,
   jobId: string,
   serverVersion?: number,
 ): Promise<void> {
+  if (
+    serverVersion !== undefined &&
+    (!Number.isInteger(serverVersion) || serverVersion < 0)
+  ) {
+    throw new Error("serverVersion doit être un entier positif ou nul.");
+  }
   const transaction = db.transaction(
     [OUTBOX_STORE, RECORDS_STORE],
     "readwrite",
