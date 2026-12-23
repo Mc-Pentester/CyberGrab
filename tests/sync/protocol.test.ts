@@ -66,6 +66,14 @@ test("refuse les payloads trop volumineux et les versions absentes ou invalides"
     /baseVersion/,
   );
   assert.throws(
+    () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, localVersion: undefined }] }),
+    /localVersion/,
+  );
+  assert.throws(
+    () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, localVersion: -1 }] }),
+    /localVersion/,
+  );
+  assert.throws(
     () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, payload: "é".repeat(130_000) }] }),
     /256 Ko/,
   );
