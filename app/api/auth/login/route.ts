@@ -103,10 +103,12 @@ export async function POST(request: Request) {
       return noStoreJson({ error: "Identifiants invalides ou accès au commerce indisponible." }, 401);
     }
     if (error instanceof LoginRateLimitExceededError) {
-      return noStoreJson(
+      const response = noStoreJson(
         { error: "Trop de tentatives. Réessayez plus tard." },
         429,
-      ).headers.set("Retry-After", String(error.retryAfterSeconds));
+      );
+      response.headers.set("Retry-After", String(error.retryAfterSeconds));
+      return response;
     }
     return noStoreJson({ error: "Service d'authentification temporairement indisponible." }, 503);
   }
