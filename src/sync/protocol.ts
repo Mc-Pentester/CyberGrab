@@ -139,7 +139,7 @@ export function parsePushRequest(value: unknown): PushRequest {
     if (candidate.operation === "delete" ? candidate.payload !== null : candidate.payload === null || !isJsonValue(candidate.payload)) {
       throw new Error("Payload invalide pour cette opération.");
     }
-    if (candidate.payload !== null && JSON.stringify(candidate.payload).length > MAX_SYNC_PAYLOAD_BYTES) {
+    if (candidate.payload !== null && new TextEncoder().encode(JSON.stringify(candidate.payload)).byteLength > MAX_SYNC_PAYLOAD_BYTES) {
       throw new Error("Le payload dépasse la limite autorisée de 256 Ko.");
     }
     assertVersion(candidate.baseVersion, `mutations[${index}].baseVersion`, true);
