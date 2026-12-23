@@ -23,3 +23,7 @@ Avant d'exposer une route de connexion, les lots suivants doivent être livrés 
 5. Tests d'intégration PostgreSQL des sessions, de la révocation, de l'isolation commerce/membership et des comptes désactivés.
 
 Aucun jeton d'authentification ne doit être placé dans localStorage, IndexedDB, outbox ou cache Service Worker. La PWA existante et ses mécanismes hors ligne ne sont pas modifiés.
+
+## Frontière serveur
+
+Les modules d'authentification qui accèdent à Prisma ou aux secrets serveur importent `server-only`. Ce paquet est une dépendance de production déclarée dans `package.json` et verrouillée dans `package-lock.json` afin que la frontière serveur soit vérifiable aussi bien au build que dans les tests Node exécutés avec la condition `react-server`.
