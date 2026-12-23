@@ -15,6 +15,7 @@
     "test:offline": "tsx --test tests/offline/outbox.integration.test.ts",
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
     "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
+    "test:auth": "node --conditions=react-server --import tsx --test tests/auth/security.test.ts",
     "test:ui:responsive": "node --test tests/ui/responsive.test.mjs",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
