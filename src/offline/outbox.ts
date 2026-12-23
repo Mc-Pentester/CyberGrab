@@ -37,6 +37,12 @@ function validateInput(input: EnqueueMutationInput): void {
   ) {
     throw new Error("baseVersion doit être un entier positif ou nul.");
   }
+  if (
+    input.expectedLocalVersion !== undefined &&
+    (!Number.isInteger(input.expectedLocalVersion) || input.expectedLocalVersion < 0)
+  ) {
+    throw new Error("expectedLocalVersion doit être un entier positif ou nul.");
+  }
 }
 
 export async function enqueueLocalMutation(
@@ -123,6 +129,33 @@ export async function enqueueLocalMutation(
   transaction.objectStore(OUTBOX_STORE).add(job);
   await completed;
   return job;
+}
+
+export async function getLocalRecord(
+  db: CommerceDatabase,
+  entity: LocalRecord["entity"],
+  entityId: string,
+): Promise<LocalRecord | undefined> {
+  const transaction = db.transaction(RECORDS_STORE, "readonly");
+  const completed = transactionDone(transaction);
+  const record = await requestResult<LocalRecord | undefined>(
+    transaction.objectStore(RECORDS_STORE).get([entity, entityId]),
+  );
+  await completed;
+  return record;
+}
+
+export async function listLocalRecords(
+  db: CommerceDatabase,
+  entity: LocalRecord["entity"],
+): Promise<LocalRecord[]> {
+  const transaction = db.transaction(RECORDS_STORE, "readonly");
+  const completed = transactionDone(transaction);
+  const records = await requestResult<LocalRecord[]>(
+    transaction.objectStore(RECORDS_STORE).index("by-entity").getAll(entity),
+  );
+  await completed;
+  return records;
 }
 
 export async function listOutboxJobs(
