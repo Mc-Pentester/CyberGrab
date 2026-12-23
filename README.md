@@ -1,53 +1,43 @@
 # CyberGrab
 
-**Plateforme modulaire multi-secteurs — mobile-first / PWA — local-first**
+**Plateforme modulaire multi-secteurs — mobile-first — PWA — local-first**
 
-CyberGrab est une plateforme de gestion commerciale modulaire et multi-secteurs, conçue pour les restaurants, les boutiques, les magasins, les supermarchés et les pharmacies. L'architecture est **mobile-first**, exploitable en tant que **Progressive Web App (PWA)**, et adopte une approche **local-first** pour garantir une expérience utilisateur fluide même en l'absence de connexion réseau.
+CyberGrab est une plateforme de gestion commerciale destinée aux restaurants, boutiques, magasins, supermarchés, pharmacies et autres commerces. Un socle commun sera étendu par des modules métier spécialisés.
 
-## Secteurs supportés
+## Secteurs visés
 
-- **Restaurants** — gestion de table, commandes individuelles et communes, addition partagée, écran cuisine.
-- **Boutiques** — gestion de stock et catalogue produits.
-- **Magasins** — inventaire et point de vente.
-- **Supermarchés** — gestion de grands volumes de références.
-- **Pharmacies** — suivi de lots, péremptions et conformité réglementaire.
+- **Restaurants** — tables, commandes communes et individuelles, service et cuisine.
+- **Boutiques et magasins** — catalogue, ventes, clients et stocks.
+- **Supermarchés** — rayons, inventaires et volumes importants de références.
+- **Pharmacies** — lots, péremptions et règles métier propres au secteur.
+- **Autres commerces** — modules configurables selon l'activité.
 
-## Principes架构
+## Principes d'architecture
 
-### Socle commun
+- **Multi-commerce** : isolation stricte des données, utilisateurs et paramètres de chaque commerce.
+- **Mobile-first** : interface adaptée aux téléphones, tablettes et ordinateurs.
+- **PWA** : application installable depuis un navigateur compatible.
+- **Local-first** : les modules doivent rester utilisables selon des règles hors ligne explicites, puis synchroniser leurs opérations de façon fiable.
+- **Sécurité financière** : aucun paiement ne peut être confirmé hors ligne.
 
-Le socle commun fournit les fonctionnalités transverses utilisées par tous les modules : authentification, gestion des commerces, synchronisation offline, notifications, et interface utilisateur de base.
+## État de réalisation
 
-### Modules spécialisés
+La fondation PWA est en cours de mise en place : manifeste d'installation, icône, enregistrement du Service Worker en production, cache de ressources statiques et page de secours hors ligne.
 
-Chaque secteur dispose d'un module spécialisé qui étend le socle commun avec des fonctionnalités métier spécifiques (cartes.menu, gestion de stock, commandement, etc.).
-
-### Isolation multi-commerce
-
-Chaque commerce est isolé logiquement. Les données, paramètres et utilisateurs d'un commerce n'influencent pas ceux d'un autre. Un même appareil peut servir plusieurs commerces sans contamination des données.
-
-## Exigences offline
-
-CyberGrab est conçu pour fonctionner dans des environnements à connectivité variable ou inexistante :
-
-- **IndexedDB** pour le stockage local des données applicatives.
-- **Service Worker** pour la mise en cache des ressources et l'interception des requêtes réseau.
-- **File d'attente idempotente** pour garantir qu'aucune opération n'est dupliquée lors de la synchronisation.
-- **Versionnement et gestion des conflits** pour résoudre les divergences entre données locales et distantes.
-- **Reprise réseau** automatique dès qu'une connexion est rétablie.
-- **Tests de perte réseau** intégrés au processus de développement pour valider la résilience.
-
-### Règle absolue
-
-> **Un paiement n'est jamais confirmé hors ligne.** Toute opération de paiement nécessite une connexion réseau active et une confirmation côté serveur. Les données peuvent être mises en cache, mais la validation d'un paiement est toujours synchronisée en temps réel.
+Le stockage métier IndexedDB, l'outbox idempotente, le moteur de synchronisation multi-appareils et les modules opérationnels ne sont pas encore livrés. Ils seront développés et vérifiés progressivement ; les exigences décrites dans les spécifications ne signifient pas que ces fonctions sont déjà disponibles.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — vue d'ensemble de l'architecture technique.
-- [Synchronisation offline](docs/offline-sync.md) — détails sur IndexedDB, Service Worker et la file d'attente.
-- [Spécification Restaurant & QR](docs/restaurant-qr.md) — fonctionnalités du module restaurant et scan QR par table.
-- [Sécurité](docs/security.md) — politiques de sécurité et bonnes pratiques.
-- [Contribuer](CONTRIBUTING.md) — guide de contribution.
+- [Architecture](docs/architecture.md)
+- [Synchronisation hors ligne — exigences](docs/offline-sync.md)
+- [Fondation PWA — périmètre livré et limites](docs/pwa.md)
+- [Module Restaurant et QR par table](docs/restaurant-qr.md)
+- [Sécurité](docs/security.md)
+- [Contribution](CONTRIBUTING.md)
+
+## Règle absolue sur les paiements
+
+Un paiement exige une connexion active et une confirmation du serveur. Aucune confirmation, clôture payée ou donnée de paiement ne peut être créée ou rejouée hors ligne.
 
 ## Licence
 
