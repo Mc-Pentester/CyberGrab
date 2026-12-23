@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function OfflinePage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 py-16 text-white">
@@ -16,12 +18,12 @@ export default function OfflinePage() {
           nécessitant une validation en ligne restent indisponibles. Réessaie
           lorsque la connexion sera rétablie.
         </p>
-        <a
+        <Link
           href="/"
           className="mt-8 inline-flex rounded-lg bg-cyan-400 px-6 py-3 font-semibold text-slate-950 transition hover:bg-cyan-300"
         >
           Réessayer
-        </a>
+        </Link>
       </section>
     </main>
   );
