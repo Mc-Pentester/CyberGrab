@@ -4,13 +4,13 @@
   "private": true,
   "description": "Plateforme de gestion commerciale modulaire",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22 &lt;25"
   },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
