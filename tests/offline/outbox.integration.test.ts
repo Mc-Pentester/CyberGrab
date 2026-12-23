@@ -90,6 +90,11 @@ describe("Outbox IndexedDB — intégration", () => {
 
     const baseNow = Date.now();
     const firstClaim = await claimNextOutboxJob(db, baseNow, 100);
+    assert.ok(firstClaim?.leaseToken);
+    await assert.rejects(
+      acknowledgeOutboxJob(db, firstClaim.id, firstClaim.leaseToken, 1, baseNow + 101),
+      /Bail expiré ou invalide/,
+    );
     const secondClaim = await claimNextOutboxJob(db, baseNow + 101, 100);
     assert.ok(firstClaim?.leaseToken);
     assert.ok(secondClaim?.leaseToken);
