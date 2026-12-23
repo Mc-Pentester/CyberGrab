@@ -74,9 +74,8 @@ export async function enqueueLocalMutation(
   }
   if (
     current &&
-    input.baseVersion !== undefined &&
-    input.baseVersion !== null &&
-    current.version !== input.baseVersion
+    input.expectedLocalVersion !== undefined &&
+    current.version !== input.expectedLocalVersion
   ) {
     transaction.abort();
     await completed.catch(() => undefined);
@@ -89,6 +88,7 @@ export async function enqueueLocalMutation(
     commerceId,
     entity: input.entity,
     version: localVersion,
+    serverVersion: current?.serverVersion ?? input.baseVersion ?? null,
     updatedAt: now.toISOString(),
     dirty: true,
     deleted: input.operation === "delete",
@@ -103,7 +103,7 @@ export async function enqueueLocalMutation(
     entityId: input.entityId,
     operation: input.operation,
     payload: input.payload,
-    baseVersion: input.baseVersion ?? current?.version ?? null,
+    baseVersion: input.baseVersion ?? current?.serverVersion ?? null,
     localVersion,
     createdAt: now.toISOString(),
     attempts: 0,
@@ -246,11 +246,24 @@ export async function acknowledgeOutboxJob(
       records.put({
         ...record,
         dirty: record.version !== job.localVersion,
-        version:
-          record.version === job.localVersion && serverVersion !== undefined
-            ? serverVersion
-            : record.version,
+        serverVersion:
+          serverVersion !== undefined ? serverVersion : record.serverVersion,
       } satisfies LocalRecord);
+    }
+
+    if (serverVersion !== undefined) {
+      const queuedJobs = await requestResult<OutboxJob[]>(outbox.getAll());
+      for (const queued of queuedJobs) {
+        if (
+          queued.entity === job.entity &&
+          queued.entityId === job.entityId &&
+          queued.id !== job.id &&
+          queued.baseVersion === job.baseVersion &&
+          (queued.status === "pending" || queued.status === "failed")
+        ) {
+          outbox.put({ ...queued, baseVersion: serverVersion });
+        }
+      }
     }
     outbox.delete(jobId);
   }
