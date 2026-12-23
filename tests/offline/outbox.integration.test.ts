@@ -95,10 +95,10 @@ describe("Outbox IndexedDB — intégration", () => {
     assert.notEqual(firstClaim.leaseToken, secondClaim.leaseToken);
 
     await assert.rejects(
-      acknowledgeOutboxJob(db, firstClaim.id, firstClaim.leaseToken, 1),
+      acknowledgeOutboxJob(db, firstClaim.id, firstClaim.leaseToken, 1, 1_102),
       /Bail expiré ou invalide/,
     );
-    await acknowledgeOutboxJob(db, secondClaim.id, secondClaim.leaseToken, 1);
+    await acknowledgeOutboxJob(db, secondClaim.id, secondClaim.leaseToken, 1, 1_102);
     assert.equal((await listOutboxJobs(db)).length, 0);
     assert.equal((await getLocalRecord(db, "customer", "customer-1"))?.dirty, false);
   });
