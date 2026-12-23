@@ -1,0 +1,54 @@
+export type OfflineEntity =
+  | "customer"
+  | "product"
+  | "inventory-adjustment"
+  | "order"
+  | "service-request";
+
+export type MutationOperation = "create" | "update" | "delete";
+export type OutboxStatus = "pending" | "processing" | "failed" | "conflict";
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export interface LocalRecord {
+  id: string;
+  commerceId: string;
+  entity: OfflineEntity;
+  version: number;
+  updatedAt: string;
+  dirty: true;
+  deleted?: boolean;
+  data: JsonValue;
+}
+
+export interface OutboxJob {
+  id: string;
+  idempotencyKey: string;
+  commerceId: string;
+  entity: OfflineEntity;
+  entityId: string;
+  operation: MutationOperation;
+  payload: JsonValue | null;
+  baseVersion: number | null;
+  createdAt: string;
+  attempts: number;
+  status: OutboxStatus;
+  nextAttemptAt: number;
+  leaseUntil: number | null;
+  lastError?: string;
+}
+
+export interface EnqueueMutationInput {
+  entity: OfflineEntity;
+  entityId: string;
+  operation: MutationOperation;
+  payload: JsonValue | null;
+  baseVersion?: number | null;
+  idempotencyKey?: string;
+}
