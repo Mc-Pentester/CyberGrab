@@ -142,7 +142,8 @@ export function parsePushRequest(value: unknown): PushRequest {
     if (candidate.payload !== null && new TextEncoder().encode(JSON.stringify(candidate.payload)).byteLength > MAX_SYNC_PAYLOAD_BYTES) {
       throw new Error("Le payload dépasse la limite autorisée de 256 Ko.");
     }
-    assertVersion(candidate.baseVersion, `mutations[${index}].baseVersion`, true);
+    const baseVersion = candidate.baseVersion;
+    assertVersion(baseVersion, `mutations[${index}].baseVersion`, true);
     assertVersion(candidate.localVersion, `mutations[${index}].localVersion`);
     return {
       idempotencyKey: candidate.idempotencyKey,
@@ -150,7 +151,7 @@ export function parsePushRequest(value: unknown): PushRequest {
       entityId: candidate.entityId,
       operation: candidate.operation as MutationOperation,
       payload: candidate.payload as JsonValue | null,
-      baseVersion: candidate.baseVersion,
+      baseVersion,
       localVersion: candidate.localVersion,
     };
   });
