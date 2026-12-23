@@ -105,6 +105,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -115,13 +116,13 @@ export function Dialog({
     <dialog
       ref={dialogRef}
       className="dialog-panel"
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div className="dialog-panel__content">
         <div className="dialog-panel__header">
-          <h2 id="dialog-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <Button variant="quiet" type="button" onClick={onClose} aria-label="Fermer la fenêtre">✕</Button>
         </div>
         {children}
