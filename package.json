@@ -15,12 +15,18 @@
     "test:offline": "tsx --test tests/offline/outbox.integration.test.ts",
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
     "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
-    "test:ui:responsive": "node --test tests/ui/responsive.test.mjs"
+    "test:ui:responsive": "node --test tests/ui/responsive.test.mjs",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "postinstall": "prisma generate",
+    "db:migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "next": "^15.5.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "@prisma/client": "6.19.0",
+    "argon2": "0.44.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.0.0",
@@ -34,6 +40,7 @@
     "globals": "^16.0.0",
     "postcss": "^8.5.0",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "prisma": "6.19.0"
   }
 }
