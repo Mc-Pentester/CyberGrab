@@ -88,17 +88,18 @@ describe("Outbox IndexedDB — intégration", () => {
       baseVersion: 0,
     });
 
-    const firstClaim = await claimNextOutboxJob(db, 1_000, 100);
-    const secondClaim = await claimNextOutboxJob(db, 1_101, 100);
+    const baseNow = Date.now();
+    const firstClaim = await claimNextOutboxJob(db, baseNow, 100);
+    const secondClaim = await claimNextOutboxJob(db, baseNow + 101, 100);
     assert.ok(firstClaim?.leaseToken);
     assert.ok(secondClaim?.leaseToken);
     assert.notEqual(firstClaim.leaseToken, secondClaim.leaseToken);
 
     await assert.rejects(
-      acknowledgeOutboxJob(db, firstClaim.id, firstClaim.leaseToken, 1, 1_102),
+      acknowledgeOutboxJob(db, firstClaim.id, firstClaim.leaseToken, 1, baseNow + 102),
       /Bail expiré ou invalide/,
     );
-    await acknowledgeOutboxJob(db, secondClaim.id, secondClaim.leaseToken, 1, 1_102);
+    await acknowledgeOutboxJob(db, secondClaim.id, secondClaim.leaseToken, 1, baseNow + 102);
     assert.equal((await listOutboxJobs(db)).length, 0);
     assert.equal((await getLocalRecord(db, "customer", "customer-1"))?.dirty, false);
   });
@@ -112,7 +113,8 @@ describe("Outbox IndexedDB — intégration", () => {
       payload: { name: "Initial" },
       baseVersion: 0,
     });
-    const claim = await claimNextOutboxJob(db, 2_000);
+    const claimNow = Date.now();
+    const claim = await claimNextOutboxJob(db, claimNow);
     assert.equal(claim?.id, first.id);
 
     await enqueueLocalMutation(db, commerceId, {
@@ -123,7 +125,7 @@ describe("Outbox IndexedDB — intégration", () => {
       baseVersion: 0,
       expectedLocalVersion: 1,
     });
-    await acknowledgeOutboxJob(db, claim!.id, claim!.leaseToken!, 1, 2_001);
+    await acknowledgeOutboxJob(db, claim!.id, claim!.leaseToken!, 1, claimNow + 1);
 
     const remaining = await listOutboxJobs(db);
     assert.equal(remaining.length, 1);
@@ -147,11 +149,11 @@ describe("Outbox IndexedDB — intégration", () => {
       expectedLocalVersion: 1,
     });
 
-    const claim = await claimNextOutboxJob(db, 3_000);
+    const claim = await claimNextOutboxJob(db);
     assert.equal(claim?.id, first.id);
     await markOutboxJobConflict(db, claim!.id, claim!.leaseToken!, "Version distante modifiée");
 
-    assert.equal(await claimNextOutboxJob(db, 3_001), null);
+    assert.equal(await claimNextOutboxJob(db), null);
     assert.equal((await listOutboxJobs(db))[0].status, "conflict");
     assert.equal((await listOutboxJobs(db)).length, 2);
   });
