@@ -52,7 +52,7 @@ test("refuse les clés d'idempotence dupliquées dans un même lot", () => {
   );
 });
 
-test("refuse les payloads trop volumineux et les versions invalides", () => {
+test("refuse les payloads trop volumineux et les versions absentes ou invalides", () => {
   assert.throws(
     () => parsePushRequest({ protocolVersion: 1, deviceId: "d1", mutations: [{ ...mutation, payload: "x".repeat(256_001) }] }),
     /256 Ko/,
