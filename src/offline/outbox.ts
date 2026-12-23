@@ -194,7 +194,7 @@ export async function listOutboxJobs(
     transaction.objectStore(OUTBOX_STORE).getAll(),
   );
   await completed;
-  return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return result.sort((a, b) => a.sequence - b.sequence);
 }
 
 export async function claimNextOutboxJob(
