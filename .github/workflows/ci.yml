@@ -10,46 +10,15 @@ on:
       - feat/initial-app-scaffold
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  generate-lockfile:
-    name: Générer le lockfile npm (Node.js 22)
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'chore/generate-package-lock'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Récupérer la branche de la PR
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Configurer Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Générer le lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Vérifier le lockfile
-        run: |
-          test -s package-lock.json
-          node -e "const p=require('./package-lock.json'); if(p.lockfileVersion!==3) process.exit(1); if(p.name!=='cybergrab') process.exit(1)"
-      - name: Publier le lockfile sur la branche de PR
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git diff --cached --quiet && exit 0
-          git commit -m "chore: ajouter le verrouillage npm reproductible"
-          git push origin HEAD:${{ github.event.pull_request.head.ref }}
-
   validate:
     name: Validation (Node.js ${{ matrix.node-version }})
-    needs: generate-lockfile
-    if: always() && (needs.generate-lockfile.result == 'success' || needs.generate-lockfile.result == 'skipped')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -59,12 +28,12 @@ jobs:
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+
       - name: Configurer Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+
       - name: Installer les dépendances
         run: npm ci --no-audit --no-fund
 
