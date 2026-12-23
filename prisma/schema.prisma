@@ -70,6 +70,7 @@ model Membership {
   sessions   Session[]
 
   @@unique([commerceId, userId])
+  @@unique([id, userId, commerceId])
   @@index([userId, active])
   @@index([commerceId, role, active])
   @@map("memberships")
@@ -88,7 +89,7 @@ model Session {
   revokedAt    DateTime?     @map("revoked_at")
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   commerce     Commerce      @relation(fields: [commerceId], references: [id], onDelete: Cascade)
-  membership   Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  membership   Membership    @relation(fields: [membershipId, userId, commerceId], references: [id, userId, commerceId], onDelete: Cascade)
 
   @@index([userId, status, expiresAt])
   @@index([commerceId, status, expiresAt])
