@@ -22,7 +22,7 @@ export interface LocalRecord {
   entity: OfflineEntity;
   version: number;
   updatedAt: string;
-  dirty: true;
+  dirty: boolean;
   deleted?: boolean;
   data: JsonValue;
 }
