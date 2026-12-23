@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   getCanonicalAppOrigin,
-  RequestSecurityConfigurationError,
   validateSameOriginMutation,
 } from "@/src/auth/request-security";
 import { revokeSession, SESSION_COOKIE_NAME } from "@/src/auth/session";
