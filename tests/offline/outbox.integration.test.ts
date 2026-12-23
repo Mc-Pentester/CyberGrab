@@ -55,6 +55,20 @@ describe("Outbox IndexedDB — intégration", () => {
     assert.equal(job.leaseToken, null);
   });
 
+  it("refuse les entités non autorisées même si le typage est contourné", async () => {
+    const { db, commerceId } = await createDatabase();
+    await assert.rejects(
+      enqueueLocalMutation(db, commerceId, {
+        entity: "payment",
+        entityId: "payment-1",
+        operation: "create",
+        payload: { amount: 100 },
+      } as never),
+      /entité n'est pas autorisée/,
+    );
+    assert.equal((await listOutboxJobs(db)).length, 0);
+  });
+
   it("annule la mutation locale si une clé d'idempotence existe déjà", async () => {
     const { db, commerceId } = await createDatabase();
     await enqueueLocalMutation(db, commerceId, {
