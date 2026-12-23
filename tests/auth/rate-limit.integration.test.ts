@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
+import { prisma } from "../../src/server/prisma";
 import {
   consumeLoginAttemptLimits,
   pruneExpiredLoginRateLimits,
@@ -8,7 +9,11 @@ import {
 
 const secret = "test-only-login-rate-limit-secret-with-32-bytes-minimum";
 
-test("applique les limites distinctes du compte et de l'adresse IP", async () => {
+after(async () => {
+  await prisma.$disconnect();
+});
+
+test("applique les limites distinctes du compte", async () => {
   const suffix = randomUUID();
   const results = [];
   for (let index = 0; index < 3; index += 1) {
@@ -23,6 +28,23 @@ test("applique les limites distinctes du compte et de l'adresse IP", async () =>
   assert.deepEqual(results.map((result) => result.allowed), [true, true, false]);
   assert.equal(results[2]?.limitedBy, "account");
   assert.equal(results[2]?.accountAttempts, 3);
+  assert.ok((results[2]?.retryAfterSeconds ?? 0) > 0);
+});
+
+test("applique aussi une limite partagée par adresse IP", async () => {
+  const suffix = randomUUID();
+  const results = [];
+  for (let index = 0; index < 3; index += 1) {
+    results.push(await consumeLoginAttemptLimits({
+      accountIdentifier: "different-" + index + "-" + suffix + "@example.test",
+      clientIp: "198.51.100.88",
+      secret,
+      accountLimit: 10,
+      ipLimit: 2,
+    }));
+  }
+  assert.deepEqual(results.map((result) => result.allowed), [true, true, false]);
+  assert.equal(results[2]?.limitedBy, "ip");
 });
 
 test("les requêtes concurrentes ne dépassent pas le seuil autorisé", async () => {
