@@ -49,6 +49,9 @@ jobs:
       - name: Tester IndexedDB dans plusieurs onglets Chromium
         run: npm run test:offline:browser
 
+      - name: Tester le contrat de synchronisation serveur
+        run: npm run test:sync:protocol
+
       - name: Vérifier ESLint
         run: npm run lint
 
