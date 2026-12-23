@@ -24,7 +24,7 @@ CyberGrab est une plateforme de gestion commerciale destinée aux restaurants, b
 
 La fondation PWA est en cours de mise en place : manifeste d'installation, icône, enregistrement du Service Worker en production, cache de ressources statiques et page de secours hors ligne.
 
-Le stockage métier IndexedDB, l'outbox idempotente, le moteur de synchronisation multi-appareils et les modules opérationnels ne sont pas encore livrés. Ils seront développés et vérifiés progressivement ; les exigences décrites dans les spécifications ne signifient pas que ces fonctions sont déjà disponibles.
+La première couche IndexedDB cloisonnée par commerce et l'outbox locale atomique sont en cours de livraison dans une branche dédiée. Elles ne constituent pas encore un moteur de synchronisation : aucun endpoint ne consomme les jobs, aucun écran métier n'est connecté et la synchronisation multi-appareils reste à développer et à vérifier.
 
 ## Documentation
 
