@@ -21,6 +21,9 @@ function createId(): string {
 
 function validateInput(input: EnqueueMutationInput): void {
   if (!input.entityId.trim()) throw new Error("entityId est obligatoire.");
+  if (input.idempotencyKey !== undefined && !input.idempotencyKey.trim()) {
+    throw new Error("idempotencyKey ne peut pas être vide.");
+  }
   if (input.operation === "delete" && input.payload !== null) {
     throw new Error("Une suppression doit avoir un payload null.");
   }
@@ -61,10 +64,12 @@ export async function enqueueLocalMutation(
 
   if (input.operation === "create" && current && !current.deleted) {
     transaction.abort();
+    await completed.catch(() => undefined);
     throw new Error("Cette entité existe déjà localement.");
   }
   if (input.operation !== "create" && !current) {
     transaction.abort();
+    await completed.catch(() => undefined);
     throw new Error("L'entité à modifier est introuvable localement.");
   }
   if (
@@ -74,14 +79,16 @@ export async function enqueueLocalMutation(
     current.version !== input.baseVersion
   ) {
     transaction.abort();
+    await completed.catch(() => undefined);
     throw new Error("Conflit local : la version de base est obsolète.");
   }
 
+  const localVersion = (current?.version ?? input.baseVersion ?? 0) + 1;
   const record: LocalRecord = {
     id: input.entityId,
     commerceId,
     entity: input.entity,
-    version: (current?.version ?? input.baseVersion ?? 0) + 1,
+    version: localVersion,
     updatedAt: now.toISOString(),
     dirty: true,
     deleted: input.operation === "delete",
@@ -97,6 +104,7 @@ export async function enqueueLocalMutation(
     operation: input.operation,
     payload: input.payload,
     baseVersion: input.baseVersion ?? current?.version ?? null,
+    localVersion,
     createdAt: now.toISOString(),
     attempts: 0,
     status: "pending",
@@ -237,9 +245,11 @@ export async function acknowledgeOutboxJob(
     if (record) {
       records.put({
         ...record,
-        dirty: false,
+        dirty: record.version !== job.localVersion,
         version:
-          serverVersion !== undefined ? serverVersion : record.version,
+          record.version === job.localVersion && serverVersion !== undefined
+            ? serverVersion
+            : record.version,
       } satisfies LocalRecord);
     }
     outbox.delete(jobId);
