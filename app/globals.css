@@ -358,3 +358,24 @@ button, input, select, textarea { font: inherit; }
   .product-conflict-row { align-items: stretch; }
   .product-conflict-row .product-row__actions { display: grid; grid-template-columns: 1fr; width: 100%; }
 }
+
+.inventory-panel { display: grid; gap: 1rem; }
+.inventory-status { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; color: var(--muted); font-size: .88rem; }
+.inventory-status .button { margin-left: auto; }
+.inventory-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; }
+.inventory-form h2, .inventory-panel > h2 { grid-column: 1 / -1; margin: 0; font-size: 1.2rem; }
+.inventory-form label { display: grid; gap: .35rem; color: var(--muted); font-size: .88rem; }
+.inventory-form input, .inventory-form select { width: 100%; min-height: 2.8rem; padding: .65rem .75rem; color: var(--foreground); background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; }
+.inventory-form .button { grid-column: 1 / -1; }
+.inventory-list { display: grid; }
+.inventory-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 0; border-top: 1px solid var(--line); }
+.inventory-row > div { display: grid; gap: .2rem; min-width: 0; }
+.inventory-row small { color: var(--muted); font-size: .8rem; }
+.inventory-row > strong { white-space: nowrap; text-align: right; }
+@media (max-width: 600px) {
+ .inventory-form { grid-template-columns: minmax(0, 1fr); }
+ .inventory-form h2, .inventory-form .button { grid-column: auto; }
+ .inventory-status { align-items: flex-start; }
+ .inventory-status .button { width: 100%; margin-left: 0; }
+ .inventory-row { align-items: flex-start; }
+}

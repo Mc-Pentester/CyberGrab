@@ -11,13 +11,16 @@ export type Permission =
   | "products.read"
   | "products.create"
   | "products.update"
-  | "products.archive";
+  | "products.archive"
+  | "inventory.read"
+  | "inventory.adjust"
+  | "inventory.count";
 
 const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
-  OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive"],
-  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive"],
-  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update"],
-  STAFF: ["products.read"],
+  OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count"],
+  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count"],
+  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count"],
+  STAFF: ["products.read", "inventory.read"],
 };
 
 export function hasPermission(role: MembershipRole, permission: Permission): boolean {

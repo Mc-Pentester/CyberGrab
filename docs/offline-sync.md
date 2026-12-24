@@ -107,3 +107,13 @@ Ces tests font partie de la définition de « terminé » (DoD) de chaque module
 - Aucun encaissement, aucune signature de ticket, aucune clôture d'addition payée hors ligne.
 - Les données de carte ou de paiement ne sont jamais écrites dans IndexedDB ni dans l'`outbox`.
 - La confirmation de paiement provient uniquement d'une réponse serveur signée et horodatée.
+
+## Synchronisation du stock
+
+- Les quantités sont versionnées par produit et commerce ; chaque mouvement est une écriture append-only.
+- Les mouvements hors ligne utilisent l'outbox existante, une clé d'idempotence stable et un UUID de mouvement persistant.
+- Le push exige une session valide, une origine autorisée et le droit inventory.adjust ; le pull exige inventory.read et utilise un curseur HMAC par commerce.
+- Le serveur verrouille le commerce, contrôle la baseVersion, refuse les quantités négatives et déduplique les mouvements.
+- Un conflit ou un rejet métier reste dans l'outbox et bloque la suite ; aucune fusion automatique des quantités n'est faite.
+- Le cache des quantités et de l'historique permet la consultation hors ligne après une première ouverture connectée.
+- Un paiement n'est jamais enregistré ou confirmé hors ligne.
