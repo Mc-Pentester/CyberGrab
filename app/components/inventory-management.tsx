@@ -5,6 +5,7 @@ import { openCommerceDatabase, META_STORE, RECORDS_STORE, requestResult, transac
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
 import type { LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
+type Movement={id:string;productName:string;type:string;quantityDelta:string;quantityAfter:string;reason:string;createdAt:string;unit:string};
 type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-";
 type Draft={productId:string;type:MovementType;quantity:string;reason:string;reference:string};
 function stockFromRecord(record:LocalRecord):Stock|null{
@@ -15,13 +16,15 @@ function stockFromRecord(record:LocalRecord):Stock|null{
 export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;canAdjust:boolean}){
  const [db,setDb]=useState<IDBDatabase|null>(null),[items,setItems]=useState<Stock[]>([]);
  const [draft,setDraft]=useState<Draft>({productId:"",type:"RECEIPT",quantity:"",reason:"",reference:""});
- const [pending,setPending]=useState(0),[conflicts,setConflicts]=useState<OutboxJob[]>([]);
+ const [pending,setPending]=useState(0),[conflicts,setConflicts]=useState<OutboxJob[]>([]),[history,setHistory]=useState<Movement[]>([]);
  const [online,setOnline]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const refresh=useCallback(async(database:IDBDatabase)=>{
   const records=await listLocalRecords(database,"inventory-adjustment");
   setItems(records.filter(r=>!r.deleted).map(stockFromRecord).filter((x):x is Stock=>x!==null).sort((a,b)=>a.productName.localeCompare(b.productName)));
   const jobs=(await listOutboxJobs(database)).filter(j=>j.entity==="inventory-adjustment");
   setPending(jobs.filter(j=>j.status!=="conflict").length);setConflicts(jobs.filter(j=>j.status==="conflict"));
+  setHistory(records.filter(r=>r.data&&typeof r.data==="object"&&!Array.isArray(r.data)&&typeof (r.data as Record<string,unknown>).quantityDelta==="string")
+   .map(r=>r.data as unknown as Movement).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,50));
  },[]);
  const sync=useCallback(async(database:IDBDatabase)=>{
   if(!navigator.onLine)return;setBusy(true);
@@ -83,6 +86,12 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
      for(const item of body.items){const old=await requestResult<LocalRecord|undefined>(tx.objectStore(RECORDS_STORE).get(["inventory-adjustment",item.productId]));
       if(!old?.dirty)tx.objectStore(RECORDS_STORE).put({id:item.productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:item.updatedAt,dirty:false,deleted:false,data:item} satisfies LocalRecord);}
      await done;}
+    const historyResponse=await fetch("/api/inventory/movements",{credentials:"same-origin",cache:"no-store"});
+    if(historyResponse.ok){const historyBody=await historyResponse.json() as {movements:Array<Movement&{productId:string;sku:string|null;reference:string|null;quantityDelta:string;quantityAfter:string;version:number}>};
+     const tx=database.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);
+     for(const movement of historyBody.movements)tx.objectStore(RECORDS_STORE).put({id:movement.id,commerceId,entity:"inventory-adjustment",version:movement.version,serverVersion:movement.version,
+      updatedAt:movement.createdAt,dirty:false,deleted:false,data:movement} satisfies LocalRecord);
+     await done;}
    }catch{/* Le cache local reste disponible hors ligne. */}
    await refresh(database);if(navigator.onLine)await sync(database);
   })().catch((e:unknown)=>setError(e instanceof Error?e.message:"Stock indisponible."));
@@ -117,6 +126,8 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   </form>:null}
   <h2>État du stock</h2>
   {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><strong>{i.quantity} {i.unit}</strong></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
+  <h2>Historique récent</h2>
+  {history.length?<div className="inventory-list">{history.map(m=><article className="inventory-row" key={m.id}><div><strong>{m.productName} · {m.type}</strong><small>{m.reason} · {new Date(m.createdAt).toLocaleString("fr-FR")}</small></div><strong>{m.quantityDelta} {m.unit}</strong></article>)}</div>:<p>Aucun mouvement synchronisé pour le moment.</p>}
   {conflicts.length?<div role="alert"><h3>Mouvements à vérifier</h3><p>{conflicts.length} mouvement(s) n’ont pas été appliqués à cause d’une modification concurrente. Vérifiez le stock réel et saisissez un nouvel ajustement.</p></div>:null}
  </section>;
 }
