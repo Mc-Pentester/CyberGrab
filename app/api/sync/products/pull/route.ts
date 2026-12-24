@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const cursor = url.searchParams.get("cursor");
     const rawLimit = url.searchParams.get("limit") ?? "100";
-    if (!/^\\d{1,3}$/.test(rawLimit)) return NextResponse.json({ error: "Limite invalide." }, { status: 400, headers: noStore });
+    if (!/^\d{1,3}$/.test(rawLimit)) return NextResponse.json({ error: "Limite invalide." }, { status: 400, headers: noStore });
     const result = await pullCommerceProductChanges({ userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id }, cursor, Number(rawLimit));
     return NextResponse.json(result, { headers: noStore });
   } catch (error) {
