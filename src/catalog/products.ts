@@ -2,7 +2,8 @@ import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma, ProductKind, ProductStatus } from "@prisma/client";
-import type { JsonValue, SyncMutation } from "../sync/protocol";
+import type { SyncMutation } from "../sync/protocol";
+import type { JsonValue } from "../offline/types";
 import { hasPermission, type Permission } from "../auth/permissions";
 import { prisma } from "../server/prisma";
 
@@ -30,7 +31,7 @@ function inputFromPayload(payload: JsonValue): ProductInput {
   const unit = typeof v.unit === "string" ? v.unit.trim() : "";
   const price = typeof v.price === "string" ? v.price.trim() : typeof v.price === "number" && Number.isFinite(v.price) ? String(v.price) : "";
   const currencyCode = typeof v.currencyCode === "string" ? v.currencyCode.trim().toUpperCase() : "";
-  if (!name || name.length > 160 || description === undefined || (description?.length ?? 0) > 2000 || category === undefined || (category?.length ?? 0) > 100 || sku === undefined || (sku?.length ?? 0) > 80 || barcode === undefined || (barcode?.length ?? 0) > 100 || !unit || unit.length > 32 || !/^\d{1,10}(?:\\.\d{1,2})?$/.test(price) || !/^[A-Z]{3}$/.test(currencyCode)) {
+  if (!name || name.length > 160 || description === undefined || (description?.length ?? 0) > 2000 || category === undefined || (category?.length ?? 0) > 100 || sku === undefined || (sku?.length ?? 0) > 80 || barcode === undefined || (barcode?.length ?? 0) > 100 || !unit || unit.length > 32 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(price) || !/^[A-Z]{3}$/.test(currencyCode)) {
     throw new ProductSyncError("Les champs du produit sont invalides.");
   }
   if (v.kind !== "GOODS" && v.kind !== "SERVICE") throw new ProductSyncError("Type de produit invalide.");
