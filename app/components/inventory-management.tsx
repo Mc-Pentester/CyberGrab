@@ -6,7 +6,7 @@ import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutbox
 import type { LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
 type Movement={id:string;productName:string;type:string;quantityDelta:string;quantityAfter:string;reason:string;createdAt:string;unit:string};
-type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-";
+type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-"|"COUNT";
 type Draft={productId:string;type:MovementType;quantity:string;reason:string;reference:string};
 function stockFromRecord(record:LocalRecord):Stock|null{
  if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
@@ -118,8 +118,8 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!db||!canAdjust)return;setError("");setMessage("");
   const item=items.find(x=>x.productId===draft.productId);if(!item){setError("Sélectionnez un produit.");return;}
-  const amount=Number(draft.quantity);if(!Number.isFinite(amount)||amount<=0||!/^\d{1,11}(?:\.\d{1,3})?$/.test(draft.quantity)){setError("Quantité invalide.");return;}
-  const delta=draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
+  const amount=Number(draft.quantity);if(!Number.isFinite(amount)||amount<0||(draft.type!=="COUNT"&&amount===0)||!/^\d{1,11}(?:\.\d{1,3})?$/.test(draft.quantity)){setError("Quantité invalide.");return;}
+  const delta=draft.type==="COUNT"?amount-Number(item.quantity):draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(draft.type==="COUNT"&&amount<0){setError("La quantité comptée doit être positive ou nulle.");return;}if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
   try{
    const movementId=crypto.randomUUID();
    await enqueueLocalMutation(db,commerceId,{entity:"inventory-adjustment",entityId:movementId,operation:"create",baseVersion:item.version,
@@ -136,8 +136,8 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   {error?<p role="alert" className="form-error">{error}</p>:null}{message?<p role="status" className="form-success">{message}</p>:null}
   {canAdjust?<form className="inventory-form" onSubmit={submit}><h2>Enregistrer un mouvement</h2>
    <label>Produit<select required value={draft.productId} onChange={e=>setDraft({...draft,productId:e.target.value})}><option value="">Choisir un produit</option>{items.map(i=><option key={i.productId} value={i.productId}>{i.productName}{i.sku?" · "+i.sku:""}</option>)}</select></label>
-   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option></select></label>
-   <label>Quantité<input required inputMode="decimal" pattern="\d+(\.\d{1,3})?" value={draft.quantity} onChange={e=>setDraft({...draft,quantity:e.target.value})}/></label>
+   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option><option value="COUNT">Inventaire physique (quantité réelle)</option></select></label>
+   <label>{draft.type==="COUNT"?"Quantité comptée":"Quantité"}<input required inputMode="decimal" pattern="\d+(\.\d{1,3})?" value={draft.quantity} onChange={e=>setDraft({...draft,quantity:e.target.value})}/></label>
    <label>Motif<input required maxLength={500} value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
    <label>Référence (facultatif)<input maxLength={120} value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/></label>
    <button className="button button--primary" type="submit">Enregistrer le mouvement</button>
