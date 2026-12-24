@@ -1,0 +1,51 @@
+import "server-only";
+
+import { MembershipRole } from "@prisma/client";
+
+export type Permission =
+  | "users.read"
+  | "users.create"
+  | "users.update"
+  | "users.deactivate";
+
+const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
+  OWNER: ["users.read", "users.create", "users.update", "users.deactivate"],
+  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate"],
+  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate"],
+  STAFF: [],
+};
+
+export function hasPermission(role: MembershipRole, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export function canAssignRole(actorRole: MembershipRole, targetRole: MembershipRole): boolean {
+  if (targetRole === "OWNER") return false;
+  if (actorRole === "OWNER") return true;
+  if (actorRole === "ADMIN") return targetRole === "MANAGER" || targetRole === "STAFF";
+  if (actorRole === "MANAGER") return targetRole === "STAFF";
+  return false;
+}
+
+export function canManageMembership(
+  actorRole: MembershipRole,
+  targetRole: MembershipRole,
+): boolean {
+  if (targetRole === "OWNER") return actorRole === "OWNER";
+  if (actorRole === "OWNER") return true;
+  if (actorRole === "ADMIN") return targetRole === "MANAGER" || targetRole === "STAFF";
+  if (actorRole === "MANAGER") return targetRole === "STAFF";
+  return false;
+}
+
+export function assignableRoles(actorRole: MembershipRole): MembershipRole[] {
+  return (["ADMIN", "MANAGER", "STAFF"] as const)
+    .filter((role) => canAssignRole(actorRole, role));
+}
+
+export function manageableTargetRoles(actorRole: MembershipRole): MembershipRole[] {
+  if (actorRole === "OWNER") return ["OWNER", "ADMIN", "MANAGER", "STAFF"];
+  if (actorRole === "ADMIN") return ["MANAGER", "STAFF"];
+  if (actorRole === "MANAGER") return ["STAFF"];
+  return [];
+}

@@ -57,3 +57,32 @@ Aucune inscription publique ni création de commerce/propriétaire n'est exposé
 - Ajouter ensuite l'interface de connexion mobile-first et les parcours de changement/réinitialisation de mot de passe.
 
 La PWA, son Service Worker, IndexedDB et l'outbox ne sont pas modifiés. Le Service Worker exclut déjà les chemins `/api/` de son cache.
+
+
+## Gestion des utilisateurs et des permissions
+
+Les adhésions sont strictement limitées au commerce de la session courante. Les comptes utilisateurs peuvent être communs à plusieurs commerces, mais chaque rôle et état actif est porté par une adhésion distincte. Les réponses API ne contiennent jamais de hash de mot de passe.
+
+### Matrice des rôles
+
+| Rôle de l'acteur | Peut attribuer | Peut gérer les adhésions |
+| --- | --- | --- |
+| OWNER | ADMIN, MANAGER, STAFF | ADMIN, MANAGER, STAFF et autres OWNER |
+| ADMIN | MANAGER, STAFF | MANAGER, STAFF |
+| MANAGER | STAFF | STAFF |
+| STAFF | aucun | aucune |
+
+Aucun rôle ne peut créer ou attribuer OWNER depuis l'interface. Un propriétaire ne peut pas se désactiver lui-même et le dernier propriétaire actif ne peut pas être désactivé. Les utilisateurs ne peuvent pas modifier leur propre adhésion.
+
+### API et sécurité
+
+- `GET /api/users` : liste uniquement les adhésions du commerce de la session.
+- `POST /api/users` : crée un compte ou rattache un compte existant actif à ce commerce ; les doublons d'adhésion sont refusés.
+- `PATCH /api/users/:membershipId` : modifie le rôle et/ou l'état actif dans le commerce courant.
+- `POST /api/auth/change-password` : exige le mot de passe actuel, valide le nouveau (12 à 128 caractères Unicode), le hache avec Argon2id, révoque toutes les sessions de l'utilisateur et supprime le cookie courant.
+
+Toutes les mutations vérifient Origin/Fetch Metadata et utilisent des corps JSON bornés. Les autorisations sont revalidées en base dans la transaction ; un identifiant d'adhésion d'un autre commerce n'est jamais modifiable. Les changements de rôle ou désactivations révoquent les sessions associées. Les créations, changements de rôle, désactivations et changements de mot de passe sont consignés dans AuditLog sans secret.
+
+### Limites explicites
+
+La création d'un nouveau compte demande un mot de passe initial que l'administrateur doit transmettre de manière sécurisée. Si l'adresse existe déjà, ce mot de passe fourni n'est pas utilisé et le mot de passe existant reste inchangé. Les invitations e-mail, réinitialisations autonomes et synchronisation offline des comptes ne sont pas incluses. Les opérations de sécurité nécessitent le serveur en ligne.

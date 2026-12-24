@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { assignableRoles, canAssignRole, canManageMembership, hasPermission, manageableTargetRoles } from "../../src/auth/permissions";
+
+test("OWNER, ADMIN et MANAGER disposent uniquement des droits de gestion prévus", () => {
+  for (const role of ["OWNER", "ADMIN", "MANAGER"] as const) {
+    assert.equal(hasPermission(role, "users.read"), true);
+    assert.equal(hasPermission(role, "users.create"), true);
+  }
+  assert.equal(hasPermission("STAFF", "users.read"), false);
+  assert.equal(hasPermission("STAFF", "users.create"), false);
+});
+
+test("un administrateur ne peut ni attribuer ni gérer OWNER ou ADMIN", () => {
+  assert.deepEqual(assignableRoles("ADMIN"), ["MANAGER", "STAFF"]);
+  assert.equal(canAssignRole("ADMIN", "ADMIN"), false);
+  assert.equal(canAssignRole("ADMIN", "OWNER"), false);
+  assert.equal(canManageMembership("ADMIN", "ADMIN"), false);
+  assert.equal(canManageMembership("ADMIN", "OWNER"), false);
+});
+
+test("un responsable ne peut gérer et attribuer que le rôle STAFF", () => {
+  assert.deepEqual(assignableRoles("MANAGER"), ["STAFF"]);
+  assert.deepEqual(manageableTargetRoles("MANAGER"), ["STAFF"]);
+  assert.equal(canManageMembership("MANAGER", "MANAGER"), false);
+  assert.equal(canManageMembership("MANAGER", "STAFF"), true);
+});
+
+test("un propriétaire peut gérer les autres propriétaires mais ne peut pas attribuer OWNER", () => {
+  assert.equal(canManageMembership("OWNER", "OWNER"), true);
+  assert.equal(canAssignRole("OWNER", "OWNER"), false);
+  assert.deepEqual(assignableRoles("OWNER"), ["ADMIN", "MANAGER", "STAFF"]);
+});

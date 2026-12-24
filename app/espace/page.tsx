@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LogoutButton } from "../components/logout-button";
-import { resolveSession, SESSION_COOKIE_NAME } from "@/src/auth/session";
+import { getCurrentSession } from "@/src/auth/current-session";
+import { hasPermission } from "@/src/auth/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,17 +13,20 @@ export const metadata = {
 };
 
 export default async function WorkspacePage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const session = token ? await resolveSession(token) : null;
-
+  const session = await getCurrentSession();
   if (!session) redirect("/connexion");
 
   return (
     <main className="workspace-page">
       <header className="workspace-header">
         <Link className="brand" href="/">Cyber<span>Grab</span></Link>
-        <LogoutButton />
+        <div className="workspace-header__actions">
+          {hasPermission(session.membership.role, "users.read") ? (
+            <Link className="button button--secondary" href="/espace/utilisateurs">Utilisateurs</Link>
+          ) : null}
+          <Link className="button button--secondary" href="/espace/compte">Mon compte</Link>
+          <LogoutButton />
+        </div>
       </header>
       <section className="workspace-card" aria-labelledby="workspace-title">
         <p className="eyebrow">Espace professionnel</p>
