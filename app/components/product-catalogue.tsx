@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { openCommerceDatabase } from "@/src/offline/database";
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
-import { applyProductPullPage, cacheProductSnapshots, getOrCreateDeviceId, getProductCursor } from "@/src/offline/product-cache";
-import type { LocalRecord } from "@/src/offline/types";
+import { applyProductPullPage, cacheProductSnapshots, getOrCreateDeviceId, getProductCursor, resolveProductConflict } from "@/src/offline/product-cache";
+import type { LocalRecord, OutboxJob } from "@/src/offline/types";
 import type { PushMutationResult, PullResponse } from "@/src/sync/protocol";
 
 type Product = {
@@ -38,6 +38,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
   const [showArchived, setShowArchived] = useState(false);
   const [pending, setPending] = useState(0);
   const [conflicts, setConflicts] = useState(0);
+  const [conflictJobs, setConflictJobs] = useState<OutboxJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
@@ -49,7 +50,9 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     setProducts(records.filter((record) => !record.deleted).map(toProduct).filter((item): item is Product => item !== null));
     const jobs = await listOutboxJobs(database);
     setPending(jobs.filter((job) => job.entity === "product" && job.status !== "conflict").length);
-    setConflicts(jobs.filter((job) => job.entity === "product" && job.status === "conflict").length);
+    const unresolved = jobs.filter((job) => job.entity === "product" && job.status === "conflict");
+    setConflicts(unresolved.length);
+    setConflictJobs(unresolved);
   }, []);
 
   const syncProducts = useCallback(async (database: IDBDatabase) => {
@@ -175,6 +178,23 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     }
   }
 
+  async function resolveConflict(productId: string, choice: "local" | "server") {
+    if (!db || !navigator.onLine) return;
+    setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/products", { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) throw new Error("Impossible de récupérer la version serveur pour arbitrer le conflit.");
+      const data = await response.json() as { products: Record<string, unknown>[] };
+      const remote = data.products.find((item) => item.id === productId) ?? null;
+      await resolveProductConflict(db, commerceId, productId, remote, choice);
+      await refreshLocal(db);
+      if (choice === "local") await syncProducts(db);
+      else setMessage("La version du serveur a été conservée sur cet appareil.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Résolution du conflit impossible.");
+    }
+  }
+
   async function archiveProduct(product: Product) {
     if (!db || !canArchive) return;
     if (!window.confirm("Archiver « " + product.name + " » ?")) return;
@@ -216,6 +236,18 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
           <label className="product-check"><input type="checkbox" checked={draft.trackInventory} onChange={(e) => setDraft({ ...draft, trackInventory: e.target.checked })} /> Suivi de stock (préparation du module inventaire)</label>
           <div className="product-form__actions"><button className="button button--primary" type="submit">{editingId ? "Enregistrer les changements" : "Ajouter au catalogue"}</button>{editingId ? <button className="button button--secondary" type="button" onClick={() => { setEditingId(null); setDraft(EMPTY); }}>Annuler</button> : null}</div>
         </form>
+      </section> : null}
+      {conflictJobs.length > 0 ? <section className="workspace-card product-conflicts" aria-labelledby="product-conflicts-title">
+        <p className="eyebrow">Synchronisation</p><h2 id="product-conflicts-title">Conflits à résoudre ({conflicts})</h2>
+        <p className="workspace-card__welcome">Choisissez explicitement quelle version conserver. Aucun écrasement automatique n’est effectué.</p>
+        {[...new Set(conflictJobs.map((job) => job.entityId))].map((productId) => {
+          const job = conflictJobs.find((item) => item.entityId === productId);
+          const localName = job?.payload && typeof job.payload === "object" && !Array.isArray(job.payload) && typeof job.payload.name === "string" ? job.payload.name : productId;
+          return <article className="product-conflict-row" key={productId}>
+            <div><strong>{localName}</strong><small>{job?.lastError ?? "Modification concurrente détectée."}</small></div>
+            <div className="product-row__actions"><button className="button button--secondary" type="button" disabled={!online || syncing} onClick={() => void resolveConflict(productId, "server")}>Accepter serveur</button><button className="button button--primary" type="button" disabled={!online || syncing} onClick={() => void resolveConflict(productId, "local")}>Garder ma version</button></div>
+          </article>;
+        })}
       </section> : null}
       <section className="workspace-card product-list-card">
         <div className="product-list-heading"><div><p className="eyebrow">Référentiel du commerce</p><h2>Produits et services</h2></div><span>{visible.length} élément{visible.length > 1 ? "s" : ""}</span></div>
