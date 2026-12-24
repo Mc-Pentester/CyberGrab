@@ -110,3 +110,29 @@ test("conserve la modification locale mais bloque sa mutation si le produit a é
   assert.equal((local?.data as { name: string }).name, "Nom local");
   assert.equal((await listOutboxJobs(db))[0]?.status, "conflict");
 });
+
+test("préserve une création locale non synchronisée lors de la réconciliation du catalogue", async () => {
+  const { db, commerceId } = await setup();
+  await enqueueLocalMutation(db, commerceId, {
+    entity: "product",
+    entityId: "offline-created-product",
+    operation: "create",
+    baseVersion: 0,
+    payload: { name: "Produit créé hors ligne", price: "12.00", currencyCode: "HTG", status: "ACTIVE" },
+  });
+
+  const before = await getLocalRecord(db, "product", "offline-created-product");
+  assert.equal(before?.serverVersion, null);
+  assert.equal(before?.dirty, true);
+
+  await cacheProductSnapshots(db, commerceId, []);
+
+  const after = await getLocalRecord(db, "product", "offline-created-product");
+  const jobs = await listOutboxJobs(db);
+  assert.equal(after?.deleted, false);
+  assert.equal(after?.dirty, true);
+  assert.equal((after?.data as { name: string }).name, "Produit créé hors ligne");
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0]?.operation, "create");
+  assert.equal(jobs[0]?.status, "pending");
+});
