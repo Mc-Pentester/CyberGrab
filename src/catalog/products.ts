@@ -40,11 +40,17 @@ function inputFromPayload(payload: JsonValue): ProductInput {
   return { name, description, category, sku, barcode, kind: v.kind, unit, price, currencyCode, trackInventory: v.trackInventory, status: v.status };
 }
 
+type ProductSnapshot = {
+  id: string; sku: string | null; barcode: string | null; name: string; description: string | null; category: string | null;
+  kind: ProductKind; unit: string; price: string; currencyCode: string; trackInventory: boolean; status: ProductStatus;
+  version: number; updatedAt: string;
+};
+
 function productData(product: {
   id: string; sku: string | null; barcode: string | null; name: string; description: string | null; category: string | null;
   kind: ProductKind; unit: string; price: Prisma.Decimal; currencyCode: string; trackInventory: boolean; status: ProductStatus;
   version: number; updatedAt: Date;
-}): Prisma.InputJsonObject {
+}): ProductSnapshot {
   return { id: product.id, sku: product.sku, barcode: product.barcode, name: product.name, description: product.description,
     category: product.category, kind: product.kind, unit: product.unit, price: product.price.toFixed(2), currencyCode: product.currencyCode,
     trackInventory: product.trackInventory, status: product.status, version: product.version, updatedAt: product.updatedAt.toISOString() };
@@ -68,7 +74,7 @@ function makeCursor(commerceId: string, sequence: bigint): string {
   return value + "." + signature;
 }
 function readCursor(commerceId: string, cursor: string | null): bigint {
-  if (cursor === null) return 0n;
+  if (cursor === null) return BigInt(0);
   if (cursor.length > 256) throw new ProductSyncError("Curseur de synchronisation invalide.");
   const [value, signature, extra] = cursor.split(".");
   if (extra !== undefined || !/^\d{1,20}$/.test(value ?? "") || !signature) throw new ProductSyncError("Curseur de synchronisation invalide.");
