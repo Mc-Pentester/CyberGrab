@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     let body: Record<string, unknown>;
     try { body = await readJsonObject(request, 13_000_000); }
     catch { return NextResponse.json({ error: "Corps JSON invalide ou trop volumineux." }, { status: 400, headers: noStore }); }
-    const push = parsePushRequest(body);
+    let push;\n    try { push = parsePushRequest(body); }\n    catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Lot de synchronisation invalide." }, { status: 400, headers: noStore }); }
     if (push.mutations.some((mutation) => mutation.entity !== "product")) return NextResponse.json({ error: "Cette route accepte uniquement les mutations produit." }, { status: 400, headers: noStore });
     const actor = { userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id };
     const results = [];
