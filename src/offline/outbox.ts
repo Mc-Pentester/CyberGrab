@@ -125,7 +125,7 @@ export async function enqueueLocalMutation(
     commerceId,
     entity: input.entity,
     version: localVersion,
-    serverVersion: current?.serverVersion ?? input.baseVersion ?? null,
+    serverVersion: input.operation === "create" ? null : current?.serverVersion ?? input.baseVersion ?? null,
     updatedAt: now.toISOString(),
     dirty: true,
     deleted: input.operation === "delete",
