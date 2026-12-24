@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { MembershipRole, Prisma, ProductKind, ProductStatus } from "@prisma/client";
+import { Prisma, ProductKind, ProductStatus } from "@prisma/client";
 import type { JsonValue, SyncMutation } from "../sync/protocol";
 import { hasPermission, type Permission } from "../auth/permissions";
 import { prisma } from "../server/prisma";
@@ -22,7 +22,7 @@ type ProductInput = {
 function inputFromPayload(payload: JsonValue): ProductInput {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ProductSyncError("Fiche produit invalide.");
   const v = payload as Record<string, JsonValue>;
-  const name = typeof v.name === "string" ? v.name.trim().replace(/\\s+/g, " ") : "";
+  const name = typeof v.name === "string" ? v.name.trim().replace(/\s+/g, " ") : "";
   const description = v.description === null || v.description === undefined ? null : typeof v.description === "string" ? v.description.trim() : undefined;
   const category = v.category === null || v.category === undefined || v.category === "" ? null : typeof v.category === "string" ? v.category.trim() : undefined;
   const sku = v.sku === null || v.sku === undefined || v.sku === "" ? null : typeof v.sku === "string" ? v.sku.trim() : undefined;
@@ -30,7 +30,7 @@ function inputFromPayload(payload: JsonValue): ProductInput {
   const unit = typeof v.unit === "string" ? v.unit.trim() : "";
   const price = typeof v.price === "string" ? v.price.trim() : typeof v.price === "number" && Number.isFinite(v.price) ? String(v.price) : "";
   const currencyCode = typeof v.currencyCode === "string" ? v.currencyCode.trim().toUpperCase() : "";
-  if (!name || name.length > 160 || description === undefined || (description?.length ?? 0) > 2000 || category === undefined || (category?.length ?? 0) > 100 || sku === undefined || (sku?.length ?? 0) > 80 || barcode === undefined || (barcode?.length ?? 0) > 100 || !unit || unit.length > 32 || !/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(price) || !/^[A-Z]{3}$/.test(currencyCode)) {
+  if (!name || name.length > 160 || description === undefined || (description?.length ?? 0) > 2000 || category === undefined || (category?.length ?? 0) > 100 || sku === undefined || (sku?.length ?? 0) > 80 || barcode === undefined || (barcode?.length ?? 0) > 100 || !unit || unit.length > 32 || !/^\d{1,10}(?:\\.\d{1,2})?$/.test(price) || !/^[A-Z]{3}$/.test(currencyCode)) {
     throw new ProductSyncError("Les champs du produit sont invalides.");
   }
   if (v.kind !== "GOODS" && v.kind !== "SERVICE") throw new ProductSyncError("Type de produit invalide.");
@@ -70,7 +70,7 @@ function readCursor(commerceId: string, cursor: string | null): bigint {
   if (cursor === null) return 0n;
   if (cursor.length > 256) throw new ProductSyncError("Curseur de synchronisation invalide.");
   const [value, signature, extra] = cursor.split(".");
-  if (extra !== undefined || !/^\\d{1,20}$/.test(value ?? "") || !signature) throw new ProductSyncError("Curseur de synchronisation invalide.");
+  if (extra !== undefined || !/^\d{1,20}$/.test(value ?? "") || !signature) throw new ProductSyncError("Curseur de synchronisation invalide.");
   const expected = createHmac("sha256", cursorSecret()).update(commerceId + ":" + value).digest();
   let actual: Buffer;
   try { actual = Buffer.from(signature, "base64url"); } catch { throw new ProductSyncError("Curseur de synchronisation invalide."); }
@@ -124,7 +124,7 @@ export async function applyProductMutation(actor: ProductActor, deviceId: string
     const deleted = product.deletedAt !== null;
     const snapshot = deleted ? null : productData(product);
     const change = await tx.productChange.create({ data: { commerceId: actor.commerceId, productId: product.id, serverVersion: product.version, deleted,
-      data: snapshot as Prisma.InputJsonValue | undefined } });
+      data: snapshot === null ? Prisma.JsonNull : snapshot } });
     const response = { idempotencyKey: mutation.idempotencyKey, status: "applied" as const, serverVersion: product.version, changeCursor: change.sequence.toString() };
     await tx.productMutation.create({ data: { commerceId: actor.commerceId, idempotencyKey: mutation.idempotencyKey, deviceId, payloadHash, response } });
     await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "product." + mutation.operation,
