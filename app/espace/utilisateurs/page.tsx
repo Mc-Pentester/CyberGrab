@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { UserManagement } from "@/app/components/user-management";
 import { getCurrentSession } from "@/src/auth/current-session";
-import { assignableRoles, hasPermission } from "@/src/auth/permissions";
+import { assignableRoles, hasPermission, manageableTargetRoles } from "@/src/auth/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +30,7 @@ export default async function UsersPage() {
       </section>
       <UserManagement
         assignableRoles={assignableRoles(session.membership.role)}
+        manageableTargetRoles={manageableTargetRoles(session.membership.role)}
         currentUserId={session.user.id}
       />
     </main>
