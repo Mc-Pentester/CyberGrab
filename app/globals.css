@@ -286,3 +286,22 @@ button, input, select, textarea { font: inherit; }
   .user-management__controls { grid-template-columns: minmax(0, 1fr); }
   .user-management__controls .button { grid-column: 1; }
 }
+
+/* Journal d’audit — lecture mobile-first */
+.audit-log { width: min(100%, 64rem); margin: 0 auto; }
+.audit-log__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .85rem; }
+.audit-log__search { grid-column: span 2; }
+.audit-log__summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin: 1.5rem 0 .75rem; color: var(--muted); font-size: .86rem; }
+.audit-log__entries { display: grid; }
+.audit-log__entry { min-width: 0; display: grid; gap: .25rem; padding: 1rem 0; border-top: 1px solid var(--line); }
+.audit-log__entry-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.audit-log__entry-heading time, .audit-log__entry p, .audit-log__entry small { color: var(--muted); font-size: .84rem; }
+.audit-log__entry p { margin: 0; overflow-wrap: anywhere; }
+.audit-log__entry small { overflow-wrap: anywhere; }
+.audit-log__pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.audit-log__pagination span { color: var(--muted); font-size: .85rem; }
+@media (max-width: 760px) {
+  .audit-log__filters { grid-template-columns: minmax(0, 1fr); }
+  .audit-log__search { grid-column: auto; }
+  .audit-log__pagination .button { padding-inline: .75rem; }
+}
