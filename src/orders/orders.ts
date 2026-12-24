@@ -43,7 +43,7 @@ function parseInput(payload: JsonValue): OrderInput {
     const line = candidate as Record<string, JsonValue>;
     const productId = typeof line.productId === "string" ? line.productId.trim() : "";
     const quantity = typeof line.quantity === "string" ? line.quantity : typeof line.quantity === "number" ? String(line.quantity) : "";
-    if (!productId || productId.length > 128 || seen.has(productId) || !/^\\d{1,11}(?:\\.\\d{1,3})?$/.test(quantity) || new Prisma.Decimal(quantity).lte(0)) {
+    if (!productId || productId.length > 128 || seen.has(productId) || !/^\d{1,11}(?:\.\d{1,3})?$/.test(quantity) || new Prisma.Decimal(quantity).lte(0)) {
       throw new OrderError("Chaque produit doit être unique et avoir une quantité positive valide.");
     }
     seen.add(productId);
@@ -64,7 +64,7 @@ function makeCursor(commerceId: string, sequence: bigint): string {
 function readCursor(commerceId: string, cursor: string | null): bigint {
   if (cursor === null) return BigInt(0);
   const [value, signature, extra] = cursor.split(".");
-  if (extra !== undefined || !/^\\d{1,20}$/.test(value ?? "") || !signature || cursor.length > 256) throw new OrderError("Curseur de synchronisation invalide.");
+  if (extra !== undefined || !/^\d{1,20}$/.test(value ?? "") || !signature || cursor.length > 256) throw new OrderError("Curseur de synchronisation invalide.");
   const expected = createHmac("sha256", cursorSecret()).update(commerceId + ":" + value).digest();
   const actual = Buffer.from(signature, "base64url");
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new OrderError("Curseur de synchronisation invalide.");
