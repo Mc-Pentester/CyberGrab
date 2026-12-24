@@ -12,7 +12,7 @@ export class InventoryError extends Error {
     super(message); this.name = "InventoryError";
   }
 }
-type MovementInput = { productId: string; type: "RECEIPT" | "ISSUE" | "ADJUSTMENT"; quantityDelta: string; reason: string; reference: string | null };
+type MovementInput = { productId: string; type: "RECEIPT" | "ISSUE" | "ADJUSTMENT" | "COUNT"; quantityDelta: string; reason: string; reference: string | null };
 
 function parseMovement(payload: JsonValue): MovementInput {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new InventoryError("Mouvement invalide.");
@@ -22,7 +22,7 @@ function parseMovement(payload: JsonValue): MovementInput {
   const quantityDelta = typeof v.quantityDelta === "string" ? v.quantityDelta.trim() : "";
   const reason = typeof v.reason === "string" ? v.reason.trim() : "";
   const reference = v.reference === null || v.reference === undefined || v.reference === "" ? null : typeof v.reference === "string" ? v.reference.trim() : undefined;
-  if (!productId || productId.length > 128 || !["RECEIPT", "ISSUE", "ADJUSTMENT"].includes(String(type)) ||
+  if (!productId || productId.length > 128 || !["RECEIPT", "ISSUE", "ADJUSTMENT", "COUNT"].includes(String(type)) ||
       !/^-?\d{1,11}(?:\.\d{1,3})?$/.test(quantityDelta) || !reason || reason.length > 500 ||
       reference === undefined || (reference?.length ?? 0) > 120) throw new InventoryError("Les champs du mouvement sont invalides.");
   const delta = new Prisma.Decimal(quantityDelta);
@@ -87,7 +87,7 @@ export async function applyInventoryMutation(actor: InventoryActor, deviceId: st
       if (prior.payloadHash !== payloadHash) throw new InventoryError("Clé d’idempotence réutilisée avec un contenu différent.", "CONFLICT");
       return { idempotencyKey: mutation.idempotencyKey, status: "duplicate" as const, serverVersion: prior.version, changeCursor: "0" };
     }
-    await requireActor(tx, actor, "inventory.adjust");
+    await requireActor(tx, actor, input.type === "COUNT" ? "inventory.count" : "inventory.adjust");
     const product = await tx.product.findFirst({ where: { id: input.productId, commerceId: actor.commerceId, deletedAt: null, status: "ACTIVE", kind: "GOODS", trackInventory: true } });
     if (!product) throw new InventoryError("Produit non suivi en stock ou introuvable.", "NOT_FOUND");
     const current = await tx.inventoryBalance.findUnique({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
