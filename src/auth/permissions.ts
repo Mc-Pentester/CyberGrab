@@ -6,11 +6,12 @@ export type Permission =
   | "users.read"
   | "users.create"
   | "users.update"
-  | "users.deactivate";
+  | "users.deactivate"
+  | "audit.read";
 
 const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
-  OWNER: ["users.read", "users.create", "users.update", "users.deactivate"],
-  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate"],
+  OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read"],
+  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read"],
   MANAGER: ["users.read", "users.create", "users.update", "users.deactivate"],
   STAFF: [],
 };

@@ -58,7 +58,6 @@ Aucune inscription publique ni création de commerce/propriétaire n'est exposé
 
 La PWA, son Service Worker, IndexedDB et l'outbox ne sont pas modifiés. Le Service Worker exclut déjà les chemins `/api/` de son cache.
 
-
 ## Gestion des utilisateurs et des permissions
 
 Les adhésions sont strictement limitées au commerce de la session courante. Les comptes utilisateurs peuvent être communs à plusieurs commerces, mais chaque rôle et état actif est porté par une adhésion distincte. Les réponses API ne contiennent jamais de hash de mot de passe.
@@ -86,3 +85,15 @@ Toutes les mutations vérifient Origin/Fetch Metadata et utilisent des corps JSO
 ### Limites explicites
 
 La création d'un nouveau compte demande un mot de passe initial que l'administrateur doit transmettre de manière sécurisée. Si l'adresse existe déjà, ce mot de passe fourni n'est pas utilisé et le mot de passe existant reste inchangé. Les invitations e-mail, réinitialisations autonomes et synchronisation offline des comptes ne sont pas incluses. Les opérations de sécurité nécessitent le serveur en ligne.
+
+## Journal d'audit
+
+- `GET /api/audit-logs` expose uniquement la lecture paginée des événements du commerce lié à la session.
+- La permission `audit.read` est réservée aux rôles OWNER et ADMIN. Le contrôle est effectué dans la page et revalidé côté service sur l'adhésion active en base.
+- Filtres disponibles : recherche sur action/type/identifiant d'entité, action exacte, type d'entité, date de début et date de fin.
+- Les événements sont triés du plus récent au plus ancien. Le service impose une pagination bornée (25 par défaut, 100 maximum).
+- Le modèle AuditLog existant est réutilisé : aucune migration ni changement de schéma n'est nécessaire.
+- Les métadonnées sont filtrées avant réponse ; les clés liées aux mots de passe, jetons, secrets, empreintes, cookies, autorisations et identifiants API ne sont jamais exposées.
+- Les entrées ne disposent d'aucune route de mutation ou suppression dans l'interface. Le journal est disponible en ligne uniquement et n'est pas mis en cache par le Service Worker.
+- Les services enregistrent également la création et la révocation des sessions. Les événements de gestion d’accès et de changement de mot de passe sont conservés dans la même table et filtrés par commerce.
+- Les informations d’acteur sont résolues uniquement si cet utilisateur possède aussi une adhésion au commerce courant.
