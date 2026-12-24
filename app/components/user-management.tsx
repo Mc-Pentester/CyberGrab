@@ -129,7 +129,7 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
           <label className="form-field">
             <span>Mot de passe initial</span>
             <input className="form-input" type="password" required minLength={12} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
-            <small>12 à 128 caractères. À communiquer à l'utilisateur de façon sécurisée.</small>
+            <small>12 à 128 caractères. À communiquer à l’utilisateur de façon sécurisée.</small>
           </label>
           <label className="form-field">
             <span>Rôle</span>
