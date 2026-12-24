@@ -50,7 +50,7 @@ function cursor(commerceId:string, seq:bigint) {
   const value=seq.toString(); const sig=createHmac("sha256",secret()).update(commerceId+":"+value).digest("base64url"); return value+"."+sig;
 }
 function readCursor(commerceId:string, value:string|null):bigint {
-  if (!value) return 0n;
+  if (!value) return BigInt(0);
   const [seq,sig,extra]=value.split(".");
   if(extra!==undefined || !/^\d{1,20}$/.test(seq??"") || !sig) throw new CustomerSyncError("Curseur invalide.");
   const expected=createHmac("sha256",secret()).update(commerceId+":"+seq).digest();
