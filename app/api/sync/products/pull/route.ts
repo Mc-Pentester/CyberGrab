@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     const result = await pullCommerceProductChanges({ userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id }, cursor, Number(rawLimit));
     return NextResponse.json(result, { headers: noStore });
   } catch (error) {
-    if (error instanceof ProductSyncError) return NextResponse.json({ error: error.message }, { status: error.code === "FORBIDDEN" ? 403 : 400, headers: noStore });
+    if (error instanceof ProductSyncError) return NextResponse.json({ error: error.message }, { status: error.code === "CONFIGURATION" ? 503 : error.code === "FORBIDDEN" ? 403 : 400, headers: noStore });
     return NextResponse.json({ error: "Synchronisation catalogue temporairement indisponible." }, { status: 503, headers: noStore });
   }
 }
