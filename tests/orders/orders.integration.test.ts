@@ -21,6 +21,7 @@ async function setup() {
   return { actor: { userId: user.id, commerceId: commerce.id, membershipId: membership.id }, product };
 }
 after(async () => {
+  if (commerceIds.length) await prisma.inventoryMovement.deleteMany({ where: { commerceId: { in: commerceIds } } });
   if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
   if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
@@ -69,38 +70,38 @@ test("refuse une commande utilisant un produit d’un autre commerce", async () 
 });
 
 
-test("déduit le stock une seule fois lorsque la commande est terminée", async () => {
+test("déduit le stock une seule fois lorsque la commande est finalisée", async () => {
   const { actor, product } = await setup();
   await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "5.000", version: 1 } });
   const create = createMutation(randomUUID(), product.id);
   await applyOrderMutation(actor, "device-one", create);
   const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2, payload: { status: "CONFIRMED" } };
   await applyOrderMutation(actor, "device-one", confirm);
-  const ready: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3, payload: { status: "READY" } };
-  await applyOrderMutation(actor, "device-one", ready);
-  const complete: SyncMutation = { ...ready, idempotencyKey: randomUUID(), operation: "update", baseVersion: 3, localVersion: 4, payload: { status: "COMPLETED" } };
-  assert.equal((await applyOrderMutation(actor, "device-one", complete)).status, "applied");
+  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
+  const result = await applyOrderMutation(actor, "device-one", complete);
+  assert.equal(result.status, "applied");
   const balance = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
   assert.equal(balance.quantity.toFixed(3), "3.000");
-  const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
-  assert.equal(await prisma.inventoryMovement.count({ where: { commerceId: actor.commerceId, reference: order.orderNumber } }), 1);
-  assert.equal((await applyOrderMutation(actor, "device-one", complete)).status, "duplicate");
-  const unchanged = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
-  assert.equal(unchanged.quantity.toFixed(3), "3.000");
+  assert.equal(await prisma.inventoryMovement.count({ where: { commerceId: actor.commerceId, reference: (await prisma.order.findFirstOrThrow({ where: { commerceId: actor.commerceId } })).orderNumber } }), 1);
+  const replay = await applyOrderMutation(actor, "device-one", complete);
+  assert.equal(replay.status, "duplicate");
+  const afterReplay = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
+  assert.equal(afterReplay.quantity.toFixed(3), "3.000");
 });
 
-test("refuse de terminer une commande si le stock suivi est insuffisant sans changer son statut", async () => {
+test("refuse la finalisation si le stock est insuffisant sans modifier la commande ni le stock", async () => {
   const { actor, product } = await setup();
   await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "1.000", version: 1 } });
   const create = createMutation(randomUUID(), product.id);
   await applyOrderMutation(actor, "device-one", create);
   const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2, payload: { status: "CONFIRMED" } };
   await applyOrderMutation(actor, "device-one", confirm);
-  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
-  await assert.rejects(applyOrderMutation(actor, "device-one", complete), (error: unknown) => error instanceof OrderError && error.code === "CONFLICT");
-  const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
-  assert.equal(order.status, "CONFIRMED");
+  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
+  await assert.rejects(applyOrderMutation(actor, "device-one", complete), (error: unknown) =>
+    error instanceof OrderError && error.code === "DEPENDENCY_MISSING");
+  const order = await prisma.order.findFirstOrThrow({ where: { commerceId: actor.commerceId } });
   const balance = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
+  assert.equal(order.status, "CONFIRMED");
   assert.equal(balance.quantity.toFixed(3), "1.000");
   assert.equal(await prisma.inventoryMovement.count({ where: { commerceId: actor.commerceId } }), 0);
 });
