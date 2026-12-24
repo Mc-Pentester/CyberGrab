@@ -175,7 +175,9 @@ model Product {
   changes         ProductChange[]
   inventoryBalances InventoryBalance[]
   inventoryMovements InventoryMovement[]
+  inventoryChanges InventoryChange[]
 
+  @@unique([commerceId, id])
   @@unique([commerceId, sku])
   @@unique([commerceId, barcode])
   @@index([commerceId, status, updatedAt])
@@ -222,7 +224,7 @@ model InventoryBalance {
   version     Int      @default(0)
   updatedAt   DateTime @updatedAt @map("updated_at")
   commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
-  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Cascade)
 
   @@unique([commerceId, productId])
   @@index([commerceId, updatedAt])
@@ -245,7 +247,7 @@ model InventoryMovement {
   version        Int
   createdAt      DateTime @default(now()) @map("created_at")
   commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
-  product        Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product        Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
 
   @@unique([commerceId, idempotencyKey])
   @@index([commerceId, productId, createdAt])
@@ -261,6 +263,7 @@ model InventoryChange {
   data        Json
   createdAt   DateTime @default(now()) @map("created_at")
   commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Cascade)
 
   @@index([commerceId, sequence])
   @@map("inventory_changes")
