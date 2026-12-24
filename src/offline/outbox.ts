@@ -95,6 +95,14 @@ export async function enqueueLocalMutation(
   const current = await requestResult<LocalRecord | undefined>(
     records.get([input.entity, input.entityId]),
   );
+  const outbox = transaction.objectStore(OUTBOX_STORE);
+  const queuedJobs = await requestResult<OutboxJob[]>(outbox.getAll());
+  const previousMutation = queuedJobs
+    .filter((queued) =>
+      queued.entity === input.entity &&
+      queued.entityId === input.entityId,
+    )
+    .sort((a, b) => a.sequence - b.sequence)[0];
   const meta = transaction.objectStore("meta");
   const sequenceEntry = await requestResult<{ key: string; value: number } | undefined>(
     meta.get("outbox-sequence"),
@@ -143,7 +151,11 @@ export async function enqueueLocalMutation(
     entityId: input.entityId,
     operation: input.operation,
     payload: input.payload,
-    baseVersion: input.baseVersion ?? current?.serverVersion ?? null,
+    // Keep every unsent mutation on the same base until its predecessor
+    // is acknowledged; acknowledgeOutboxJob then rebases the next batch.
+    baseVersion: previousMutation
+      ? previousMutation.baseVersion
+      : (input.baseVersion ?? current?.serverVersion ?? null),
     localVersion,
     sequence,
     createdAt: now.toISOString(),
