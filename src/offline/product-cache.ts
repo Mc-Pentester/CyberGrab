@@ -24,11 +24,35 @@ export async function getProductCursor(db: CommerceDatabase): Promise<string | n
 }
 
 export async function cacheProductSnapshots(db: CommerceDatabase, commerceId: string, products: Record<string, unknown>[]): Promise<void> {
-  const tx = db.transaction(RECORDS_STORE, "readwrite");
+  // This endpoint returns the complete, authoritative set of non-deleted products.
+  // Reconcile missing records as tombstones so stale offline catalogue entries cannot
+  // remain selectable after a server-side deletion.
+  const tx = db.transaction([RECORDS_STORE, OUTBOX_STORE], "readwrite");
   const done = transactionDone(tx);
   const store = tx.objectStore(RECORDS_STORE);
+  const outbox = tx.objectStore(OUTBOX_STORE);
+  const incoming = new Map<string, Record<string, unknown>>();
   for (const product of products) {
-    if (typeof product.id !== "string" || typeof product.serverVersion !== "number") continue;
+    if (typeof product.id === "string" && typeof product.serverVersion === "number") incoming.set(product.id, product);
+  }
+  const existing = await requestResult<LocalRecord[]>(store.index("by-entity").getAll("product"));
+  const jobs = await requestResult<Array<{ id: string; entity: string; entityId: string; status: string; leaseUntil: number | null; leaseToken: string | null; lastError?: string }>>(outbox.getAll());
+  for (const current of existing) {
+    const remote = incoming.get(current.id);
+    if (remote) continue;
+    // A locally-created product has no server version yet; it is not absent remotely.
+    if (current.serverVersion === null) continue;
+    if (current.dirty) {
+      for (const job of jobs) {
+        if (job.entity === "product" && job.entityId === current.id && job.status !== "conflict") {
+          outbox.put({ ...job, status: "conflict", leaseUntil: null, leaseToken: null,
+            lastError: "Produit supprimé du catalogue distant pendant une modification locale." });
+        }
+      }
+    }
+    store.put({ ...current, dirty: current.dirty, deleted: true, updatedAt: new Date().toISOString() });
+  }
+  for (const product of incoming.values()) {
     const current = await requestResult<LocalRecord | undefined>(store.get(["product", product.id]));
     if (current?.dirty) continue;
     store.put({ id: product.id, commerceId, entity: "product", version: product.serverVersion, serverVersion: product.serverVersion,
