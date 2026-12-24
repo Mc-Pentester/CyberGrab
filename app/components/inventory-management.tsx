@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { openCommerceDatabase, META_STORE, RECORDS_STORE, requestResult, transactionDone } from "@/src/offline/database";
-import { enqueueLocalMutation, listLocalRecords, listOutboxJobs } from "@/src/offline/outbox";
+import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
 import type { LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
 type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-";
@@ -30,23 +30,27 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
    const deviceEntry=await requestResult<{key:string;value:string}|undefined>(metaTx.objectStore(META_STORE).get("device-id"));
    const deviceId=deviceEntry?.value??crypto.randomUUID();
    if(!deviceEntry){const tx=database.transaction(META_STORE,"readwrite"),done=transactionDone(tx);tx.objectStore(META_STORE).put({key:"device-id",value:deviceId});await done;}
-   const jobs=(await listOutboxJobs(database)).filter(j=>j.entity==="inventory-adjustment"&&j.status!=="conflict").sort((a,b)=>a.sequence-b.sequence);
-   for(const job of jobs.slice(0,50)){
-    const response=await fetch("/api/sync/inventory/push",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({protocolVersion:1,deviceId,mutations:[{idempotencyKey:job.idempotencyKey,entity:job.entity,entityId:job.entityId,operation:job.operation,payload:job.payload,baseVersion:job.baseVersion,localVersion:job.localVersion}]})});
-    const result=await response.json() as {results?:Array<{status:string;serverVersion:number}>;error?:string};
-    if(!response.ok||!result.results?.[0]){
-     const tx=database.transaction("outbox","readwrite"),done=transactionDone(tx),store=tx.objectStore("outbox");
-     const current=await requestResult<OutboxJob|undefined>(store.get(job.id));
-     if(current&&response.status>=400&&response.status<500)store.put({...current,status:"conflict",leaseToken:null,leaseUntil:null,lastError:result.error??"Mouvement refusé par le serveur."});
-     await done;
-     if(response.status>=400&&response.status<500)break;
-     throw new Error(result.error??"Synchronisation impossible.");
+   for(let count=0;count<50;count++){
+    const job=await claimNextOutboxJob(database,Date.now(),30000,"inventory-adjustment");if(!job)break;
+    try{
+     const response=await fetch("/api/sync/inventory/push",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({protocolVersion:1,deviceId,mutations:[{idempotencyKey:job.idempotencyKey,entity:job.entity,entityId:job.entityId,operation:job.operation,payload:job.payload,baseVersion:job.baseVersion,localVersion:job.localVersion}]})});
+     const result=await response.json() as {results?:Array<{status:string;serverVersion:number}>;error?:string};
+     if(!response.ok||!result.results?.[0]){
+      const reason=result.error??"Synchronisation impossible.";
+      if(response.status>=400&&response.status<500)await markOutboxJobConflict(database,job.id,job.leaseToken!,reason);
+      else await markOutboxJobFailed(database,job.id,job.leaseToken!,reason);
+      if(response.status>=400&&response.status<500)continue;
+      throw new Error(reason);
+     }
+     const outcome=result.results[0];
+     if(outcome.status==="conflict"){await markOutboxJobConflict(database,job.id,job.leaseToken!,"Modification concurrente du stock : vérification requise.");break;}
+     await acknowledgeOutboxJob(database,job.id,job.leaseToken!,outcome.serverVersion);
+    }catch(cause){
+     const current=(await listOutboxJobs(database)).find(j=>j.id===job.id);
+     if(current?.status==="processing")await markOutboxJobFailed(database,job.id,job.leaseToken!,cause instanceof Error?cause.message:"Erreur de synchronisation.");
+     throw cause;
     }
-    const tx=database.transaction("outbox","readwrite"),done=transactionDone(tx),store=tx.objectStore("outbox");
-    const current=await requestResult<OutboxJob|undefined>(store.get(job.id));
-    if(current&&result.results[0].status==="conflict"){store.put({...current,status:"conflict",leaseToken:null,leaseUntil:null,lastError:"Modification concurrente du stock : vérification requise."});await done;break;}
-    if(current)store.delete(job.id);await done;
    }
    const cursorTx=database.transaction(META_STORE,"readonly");
    const cursorEntry=await requestResult<{key:string;value:string}|undefined>(cursorTx.objectStore(META_STORE).get("inventory-cursor"));
