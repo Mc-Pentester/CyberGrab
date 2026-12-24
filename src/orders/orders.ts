@@ -134,9 +134,11 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       });
       const subtotal = lineData.reduce((sum, line) => sum.add(line.lineTotal), new Prisma.Decimal(0)).toDecimalPlaces(2);
       const orderNumber = "CG-" + Date.now().toString(36).toUpperCase() + "-" + randomBytes(3).toString("hex").toUpperCase();
-      order = await tx.order.create({ data: { id: mutation.entityId, commerceId: actor.commerceId, orderNumber, customerId: input.customerId,
+      const createdOrder = await tx.order.create({ data: { id: mutation.entityId, commerceId: actor.commerceId, orderNumber, customerId: input.customerId,
         status: "DRAFT", fulfillmentType: input.fulfillmentType, note: input.note, currencyCode: [...currencyCodes][0]!,
-        subtotal, total: subtotal, createdBy: actor.userId, version: 1, lines: { create: lineData } }, include: { lines: true } });
+        subtotal, total: subtotal, createdBy: actor.userId, version: 1 } });
+      await tx.orderLine.createMany({ data: lineData.map((line) => ({ ...line, orderId: createdOrder.id })) });
+      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       await authorize(tx, actor, "orders.update");
