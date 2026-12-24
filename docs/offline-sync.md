@@ -25,7 +25,7 @@ Le socle commun expose aux modules :
 | Module | Fonctionnement hors ligne | Paiement hors ligne |
 | --- | --- | --- |
 | Restaurant | Scan QR, consultation carte, commandes communes/individuelles, demandes de service, écran cuisine | Interdit — le paiement exige le réseau |
-| Boutique | Consultation catalogue, stock local, création de brouillons de vente | Interdit |
+| Catalogue commun | Consultation, création, modification et archivage local des produits/services ; synchronisation multi-appareils versionnée | Sans paiement |\n| Boutique | Consultation catalogue, stock local, création de brouillons de vente | Interdit |
 | Magasin | Inventaire, consultations, écritures locales rejouées au retour réseau | Interdit |
 | Supermarché | Catalogue, pesée locale, brouillons de tickets | Interdit |
 | Pharmacie | Consultation des lots/péremptions en cache, saisie locale différée | Interdit |
@@ -99,7 +99,7 @@ Chaque module doit être couvert par :
 
 Ces tests font partie de la définition de « terminé » (DoD) de chaque module.
 
-## Paiement : règle absolue
+## Synchronisation du catalogue produits\n\n- Chaque produit est identifié par un UUID stable, appartient à un seul commerce et porte une version serveur monotone.\n- Les créations, modifications et archivages sont écrits atomiquement dans IndexedDB et l’outbox ; la clé d’idempotence reste identique à chaque rejeu.\n- Le serveur applique chaque mutation dans une transaction, verrouille le commerce, déduplique par commerce + clé et refuse une clé réutilisée avec un contenu différent.\n- Une mise à jour dont `baseVersion` est obsolète retourne un conflit ; aucune écriture distante ne remplace silencieusement une fiche locale modifiée.\n- Le pull utilise un curseur signé par commerce, des pages ordonnées et des tombstones pour les archivages. Le curseur local avance dans la même transaction IndexedDB que l’application de la page.\n- Les changements locaux sont conservés si un changement distant concurrent arrive ; les jobs concernés passent en conflit et nécessitent un arbitrage.\n- `SYNC_CURSOR_SECRET` doit contenir au moins 32 octets aléatoires et être identique sur toutes les instances d’un même déploiement.\n- Les références SKU et codes-barres sont uniques dans un commerce ; les prix sont stockés en décimal avec code devise ISO 4217 saisi par le commerce.\n\n## Paiement : règle absolue
 
 > **Un paiement n'est jamais confirmé hors ligne.**
 

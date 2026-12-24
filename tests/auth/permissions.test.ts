@@ -38,3 +38,19 @@ test("un propriétaire peut gérer les autres propriétaires mais ne peut pas at
   assert.equal(canAssignRole("OWNER", "OWNER"), false);
   assert.deepEqual(assignableRoles("OWNER"), ["ADMIN", "MANAGER", "STAFF"]);
 });
+
+
+test("tous les rôles peuvent consulter le catalogue ; seuls les rôles autorisés peuvent le modifier", () => {
+  for (const role of ["OWNER", "ADMIN", "MANAGER", "STAFF"] as const) {
+    assert.equal(hasPermission(role, "products.read"), true);
+  }
+  for (const role of ["OWNER", "ADMIN", "MANAGER"] as const) {
+    assert.equal(hasPermission(role, "products.create"), true);
+    assert.equal(hasPermission(role, "products.update"), true);
+  }
+  assert.equal(hasPermission("STAFF", "products.create"), false);
+  assert.equal(hasPermission("STAFF", "products.update"), false);
+  assert.equal(hasPermission("OWNER", "products.archive"), true);
+  assert.equal(hasPermission("ADMIN", "products.archive"), true);
+  assert.equal(hasPermission("MANAGER", "products.archive"), false);
+});

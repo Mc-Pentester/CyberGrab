@@ -1,0 +1,86 @@
+import "fake-indexeddb/auto";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test, { afterEach } from "node:test";
+import { openCommerceDatabase } from "../../src/offline/database";
+import { enqueueLocalMutation, getLocalRecord, listOutboxJobs } from "../../src/offline/outbox";
+import { applyProductPullPage, getProductCursor, resolveProductConflict } from "../../src/offline/product-cache";
+import type { ServerChange } from "../../src/sync/protocol";
+
+const opened: IDBDatabase[] = [];
+const commerceIds: string[] = [];
+async function setup() {
+  const commerceId = randomUUID(); commerceIds.push(commerceId);
+  const db = await openCommerceDatabase(commerceId); opened.push(db);
+  return { db, commerceId };
+}
+afterEach(async () => {
+  for (const db of opened) db.close();
+  for (const commerceId of commerceIds) await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase("cybergrab-local-v1:" + encodeURIComponent(commerceId));
+    request.onsuccess = () => resolve(); request.onerror = () => reject(request.error);
+  });
+  opened.length = 0; commerceIds.length = 0;
+});
+
+function change(id: string, version: number, name: string): ServerChange {
+  return { changeCursor: "cursor-" + version, entity: "product", entityId: id, serverVersion: version, deleted: false,
+    data: { id, name, price: "10.00", currencyCode: "USD", status: "ACTIVE" } };
+}
+
+test("applique les changements pull et le curseur dans le même stockage local", async () => {
+  const { db, commerceId } = await setup();
+  await applyProductPullPage(db, commerceId, [change("product-a", 1, "Produit distant")], "signed-cursor-1");
+  assert.equal((await getLocalRecord(db, "product", "product-a"))?.serverVersion, 1);
+  assert.equal(await getProductCursor(db), "signed-cursor-1");
+});
+
+test("préserve une fiche locale sale et bloque sa file après un conflit distant", async () => {
+  const { db, commerceId } = await setup();
+  await applyProductPullPage(db, commerceId, [change("product-b", 1, "Base")], "cursor-1");
+  await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: "product-b", operation: "update", baseVersion: 1,
+    expectedLocalVersion: 1, payload: { name: "Modification locale" } });
+  await applyProductPullPage(db, commerceId, [change("product-b", 2, "Modification distante")], "cursor-2");
+  const record = await getLocalRecord(db, "product", "product-b");
+  assert.equal((record?.data as { name: string }).name, "Modification locale");
+  assert.equal((await listOutboxJobs(db))[0]?.status, "conflict");
+  assert.equal(await getProductCursor(db), "cursor-2");
+});
+
+test("ne transforme pas en conflit un changement déjà acquitté par cet appareil", async () => {
+  const { db, commerceId } = await setup();
+  await applyProductPullPage(db, commerceId, [change("product-c", 1, "Base")], "cursor-1");
+  await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: "product-c", operation: "update", baseVersion: 1,
+    expectedLocalVersion: 1, payload: { name: "Modification locale" } });
+  await applyProductPullPage(db, commerceId, [change("product-c", 1, "Changement déjà acquitté")], "cursor-2");
+  assert.equal((await listOutboxJobs(db))[0]?.status, "pending");
+  assert.equal((await getLocalRecord(db, "product", "product-c"))?.serverVersion, 1);
+});
+
+
+test("résout un conflit en acceptant explicitement la version serveur", async () => {
+  const { db, commerceId } = await setup();
+  await applyProductPullPage(db, commerceId, [change("product-d", 1, "Base")], "cursor-1");
+  await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: "product-d", operation: "update", baseVersion: 1,
+    expectedLocalVersion: 1, payload: { name: "Version locale" } });
+  await applyProductPullPage(db, commerceId, [change("product-d", 2, "Version serveur")], "cursor-2");
+  await resolveProductConflict(db, commerceId, "product-d", { ...change("product-d", 2, "Version serveur").data as object, serverVersion: 2 }, "server");
+  assert.equal((await getLocalRecord(db, "product", "product-d"))?.dirty, false);
+  assert.equal(((await getLocalRecord(db, "product", "product-d"))?.data as { name: string }).name, "Version serveur");
+  assert.equal((await listOutboxJobs(db)).length, 0);
+});
+
+test("résout un conflit en rebasant explicitement la version locale", async () => {
+  const { db, commerceId } = await setup();
+  await applyProductPullPage(db, commerceId, [change("product-e", 1, "Base")], "cursor-1");
+  await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: "product-e", operation: "update", baseVersion: 1,
+    expectedLocalVersion: 1, payload: { name: "Version locale" } });
+  await applyProductPullPage(db, commerceId, [change("product-e", 2, "Version serveur")], "cursor-2");
+  const before = (await listOutboxJobs(db))[0]!;
+  await resolveProductConflict(db, commerceId, "product-e", { ...change("product-e", 2, "Version serveur").data as object, serverVersion: 2 }, "local");
+  const after = (await listOutboxJobs(db))[0]!;
+  assert.equal(after.status, "pending");
+  assert.equal(after.baseVersion, 2);
+  assert.notEqual(after.idempotencyKey, before.idempotencyKey);
+  assert.equal(((await getLocalRecord(db, "product", "product-e"))?.data as { name: string }).name, "Version locale");
+});

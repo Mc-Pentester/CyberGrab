@@ -13,6 +13,7 @@ Le socle commun fournit les fonctionnalités transverses utilisées par tous les
 - **Synchronisation offline** — IndexedDB, Service Worker, file d'attente idempotente.
 - **Notifications** — alertes temps réel et notifications push.
 - **Interface utilisateur de base** — composants partagés, navigation, thème.
+- **Catalogue produits et services** — référentiel commun multi-secteurs, versionné et synchronisable.
 
 ## Modules spécialisés
 

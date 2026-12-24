@@ -80,6 +80,9 @@ jobs:
       - name: Tester les fondations de sécurité de l’authentification
         run: npm run test:auth
 
+      - name: Tester le catalogue produits et sa synchronisation multi-appareils
+        run: npm run test:catalogue
+
       - name: Vérifier ESLint
         run: npm run lint
 
