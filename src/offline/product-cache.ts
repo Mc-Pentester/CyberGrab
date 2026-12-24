@@ -61,3 +61,41 @@ export async function applyProductPullPage(db: CommerceDatabase, commerceId: str
   tx.objectStore(META_STORE).put({ key: "product-cursor", value: nextCursor });
   await done;
 }
+
+export async function resolveProductConflict(
+  db: CommerceDatabase,
+  commerceId: string,
+  productId: string,
+  remoteProduct: Record<string, unknown> | null,
+  choice: "local" | "server",
+): Promise<void> {
+  const tx = db.transaction([RECORDS_STORE, OUTBOX_STORE], "readwrite");
+  const done = transactionDone(tx);
+  const records = tx.objectStore(RECORDS_STORE);
+  const outbox = tx.objectStore(OUTBOX_STORE);
+  const current = await requestResult<LocalRecord | undefined>(records.get(["product", productId]));
+  const jobs = await requestResult<Array<{ id: string; entity: string; entityId: string; status: string; baseVersion: number | null; [key: string]: unknown }>>(outbox.getAll());
+  const conflicts = jobs.filter((job) => job.entity === "product" && job.entityId === productId && job.status === "conflict");
+  if (!conflicts.length) { await done; return; }
+  if (choice === "server") {
+    if (remoteProduct && typeof remoteProduct.serverVersion === "number") {
+      records.put({ id: productId, commerceId, entity: "product", version: remoteProduct.serverVersion, serverVersion: remoteProduct.serverVersion,
+        updatedAt: typeof remoteProduct.updatedAt === "string" ? remoteProduct.updatedAt : new Date().toISOString(), dirty: false, deleted: false,
+        data: remoteProduct as unknown as JsonValue } satisfies LocalRecord);
+    } else {
+      records.delete(["product", productId]);
+    }
+    for (const job of conflicts) outbox.delete(job.id);
+  } else {
+    if (!current || !remoteProduct || typeof remoteProduct.serverVersion !== "number") {
+      tx.abort(); await done.catch(() => undefined);
+      throw new Error("Impossible de conserver la version locale : la fiche serveur n’existe plus.");
+    }
+    records.put({ ...current, serverVersion: remoteProduct.serverVersion, dirty: true } satisfies LocalRecord);
+    for (const job of conflicts) {
+      outbox.put({ ...job, status: "pending", baseVersion: remoteProduct.serverVersion, attempts: 0,
+        nextAttemptAt: Date.now(), leaseUntil: null, leaseToken: null, lastError: undefined });
+    }
+  }
+  await done;
+}
