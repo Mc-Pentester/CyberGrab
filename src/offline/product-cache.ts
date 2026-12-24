@@ -46,6 +46,7 @@ export async function applyProductPullPage(db: CommerceDatabase, commerceId: str
   const jobs = await requestResult<Array<{ id: string; entity: string; entityId: string; status: string; leaseUntil: number | null; leaseToken: string | null }>>(outbox.getAll());
   for (const change of changes) {
     const current = await requestResult<LocalRecord | undefined>(records.get(["product", change.entityId]));
+    if (current?.dirty && current.serverVersion !== null && change.serverVersion <= current.serverVersion) continue;
     if (current?.dirty) {
       for (const job of jobs) {
         if (job.entity === "product" && job.entityId === change.entityId && job.status !== "conflict") {
