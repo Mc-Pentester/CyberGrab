@@ -160,7 +160,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       if (nextStatus === "COMPLETED") {
         const trackedProductIds = [...new Set(current.lines.filter((line) => line.productId !== null).map((line) => line.productId!))];
         const trackedProducts = await tx.product.findMany({
-          where: { commerceId: actor.commerceId, id: { in: trackedProductIds }, kind: "GOODS", trackInventory: true, deletedAt: null },
+          where: { commerceId: actor.commerceId, id: { in: trackedProductIds }, kind: "GOODS", trackInventory: true },
           select: { id: true, name: true, sku: true, unit: true },
         });
         const trackedById = new Map(trackedProducts.map((product) => [product.id, product]));
