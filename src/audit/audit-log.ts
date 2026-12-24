@@ -29,7 +29,7 @@ function safeMetadata(value: Prisma.JsonValue | null): Prisma.JsonValue | null {
   const safe: Prisma.JsonObject = {};
   for (const [key, item] of Object.entries(value)) {
     if (REDACTED_KEYS.test(key)) continue;
-    safe[key] = safeMetadata(item) as Prisma.InputJsonValue;
+    safe[key] = safeMetadata(item as Prisma.JsonValue) as Prisma.JsonValue;
   }
   return safe;
 }
