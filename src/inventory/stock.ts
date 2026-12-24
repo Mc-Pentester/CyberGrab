@@ -82,12 +82,12 @@ export async function applyInventoryMutation(actor: InventoryActor, deviceId: st
   const payloadHash = createHash("sha256").update(JSON.stringify({ entityId: mutation.entityId, ...input, baseVersion: mutation.baseVersion })).digest("hex");
   return prisma.$transaction(async (tx) => {
     await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE', actor.commerceId);
+    await requireActor(tx, actor, input.type === "COUNT" ? "inventory.count" : "inventory.adjust");
     const prior = await tx.inventoryMovement.findFirst({ where: { commerceId: actor.commerceId, idempotencyKey: mutation.idempotencyKey } });
     if (prior) {
       if (prior.payloadHash !== payloadHash) throw new InventoryError("Clé d’idempotence réutilisée avec un contenu différent.", "CONFLICT");
       return { idempotencyKey: mutation.idempotencyKey, status: "duplicate" as const, serverVersion: prior.version, changeCursor: "0" };
     }
-    await requireActor(tx, actor, input.type === "COUNT" ? "inventory.count" : "inventory.adjust");
     const product = await tx.product.findFirst({ where: { id: input.productId, commerceId: actor.commerceId, deletedAt: null, status: "ACTIVE", kind: "GOODS", trackInventory: true } });
     if (!product) throw new InventoryError("Produit non suivi en stock ou introuvable.", "NOT_FOUND");
     const current = await tx.inventoryBalance.findUnique({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
