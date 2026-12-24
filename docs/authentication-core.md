@@ -95,4 +95,5 @@ La création d'un nouveau compte demande un mot de passe initial que l'administr
 - Le modèle AuditLog existant est réutilisé : aucune migration ni changement de schéma n'est nécessaire.
 - Les métadonnées sont filtrées avant réponse ; les clés liées aux mots de passe, jetons, secrets, empreintes, cookies, autorisations et identifiants API ne sont jamais exposées.
 - Les entrées ne disposent d'aucune route de mutation ou suppression dans l'interface. Le journal est disponible en ligne uniquement et n'est pas mis en cache par le Service Worker.
-- Les événements produits par les services existants (création/modification/désactivation d'accès et changement de mot de passe) restent dans la table partagée et sont filtrés par commerce.
+- Les services enregistrent également la création et la révocation des sessions. Les événements de gestion d’accès et de changement de mot de passe sont conservés dans la même table et filtrés par commerce.
+- Les informations d’acteur sont résolues uniquement si cet utilisateur possède aussi une adhésion au commerce courant.
