@@ -92,7 +92,7 @@ export async function applyProductMutation(actor: ProductActor, deviceId: string
   const payloadHash = createHash("sha256").update(JSON.stringify({ entity: mutation.entity, entityId: mutation.entityId, operation: mutation.operation,
     payload: mutation.payload, baseVersion: mutation.baseVersion, localVersion: mutation.localVersion })).digest("hex");
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw\u0060SELECT "id" FROM "commerces" WHERE "id" = ${actor.commerceId} FOR UPDATE\u0060;
+    await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE', actor.commerceId);
     const prior = await tx.productMutation.findUnique({ where: { commerceId_idempotencyKey: { commerceId: actor.commerceId, idempotencyKey: mutation.idempotencyKey } } });
     if (prior) {
       if (prior.payloadHash !== payloadHash) throw new ProductSyncError("Clé d’idempotence déjà utilisée avec un contenu différent.", "CONFLICT");
