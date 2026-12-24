@@ -4,7 +4,7 @@ import type {FormEvent} from "react";
 import {openCommerceDatabase} from "@/src/offline/database";
 import {enqueueLocalMutation,listLocalRecords,listOutboxJobs,claimNextOutboxJob,acknowledgeOutboxJob,markOutboxJobConflict,markOutboxJobFailed} from "@/src/offline/outbox";
 import {applyCustomerPullPage,cacheCustomerSnapshots,getCustomerCursor,getOrCreateCustomerDeviceId} from "@/src/offline/customer-cache";
-import type {LocalRecord,OutboxJob} from "@/src/offline/types";
+import type {LocalRecord} from "@/src/offline/types";
 import type {PushMutationResult,PullResponse} from "@/src/sync/protocol";
 type Customer={id:string;name:string;email:string|null;phone:string|null;address:string|null;taxId:string|null;notes:string|null;status:"ACTIVE"|"ARCHIVED";version:number;serverVersion:number;updatedAt:string};
 type Draft={name:string;email:string;phone:string;address:string;taxId:string;notes:string};
