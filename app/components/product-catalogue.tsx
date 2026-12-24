@@ -181,7 +181,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     try {
       const current = (await listLocalRecords(db, "product")).find((item) => item.id === product.id);
       if (!current) return;
-      await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: product.id, operation: "delete", payload: null,
+      await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: product.id, operation: "update", payload: { name: product.name, description: product.description, category: product.category, sku: product.sku, barcode: product.barcode, kind: product.kind, unit: product.unit, price: product.price, currencyCode: product.currencyCode, trackInventory: product.trackInventory, status: "ARCHIVED" },
         baseVersion: current.serverVersion, expectedLocalVersion: current.version });
       await refreshLocal(db);
       if (navigator.onLine) await syncProducts(db);
