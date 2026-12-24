@@ -55,7 +55,27 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
      throw cause;
     }
    }
-   const remainingJobs=await listOutboxJobs(database);
+   let remainingJobs=await listOutboxJobs(database);
+   const conflictedProductIds=new Set(remainingJobs.filter(j=>j.entity==="inventory-adjustment"&&j.status==="conflict"&&j.payload&&typeof j.payload==="object"&&!Array.isArray(j.payload)&&typeof j.payload.productId==="string").map(j=>(j.payload as Record<string,unknown>).productId as string));
+   if(conflictedProductIds.size){
+    const refreshResponse=await fetch("/api/inventory",{credentials:"same-origin",cache:"no-store"});
+    if(refreshResponse.ok){
+     const refreshBody=await refreshResponse.json() as {items:Stock[]};
+     const tx=database.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx),store=tx.objectStore(RECORDS_STORE);
+     for(const item of refreshBody.items)if(conflictedProductIds.has(item.productId))
+      store.put({id:item.productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:item.updatedAt,dirty:false,deleted:false,data:item} satisfies LocalRecord);
+     await done;
+    }
+    const queued=(await listOutboxJobs(database)).filter(j=>j.entity==="inventory-adjustment"&&j.status!=="conflict"&&j.payload&&typeof j.payload==="object"&&!Array.isArray(j.payload)&&typeof j.payload.productId==="string"&&conflictedProductIds.has(j.payload.productId as string));
+    for(const job of queued){
+     const tx=database.transaction("outbox","readwrite"),done=transactionDone(tx),store=tx.objectStore("outbox");
+     const current=await requestResult<OutboxJob|undefined>(store.get(job.id));
+     if(current)store.put({...current,status:"conflict",leaseToken:null,leaseUntil:null,lastError:"Mouvement dépendant d'un mouvement précédent en conflit."});
+     await done;
+    }
+    remainingJobs=await listOutboxJobs(database);
+   }
+
    const localStocks=await listLocalRecords(database,"inventory-adjustment");
    const cleanTx=database.transaction(RECORDS_STORE,"readwrite"),cleanDone=transactionDone(cleanTx),cleanStore=cleanTx.objectStore(RECORDS_STORE);
    for(const local of localStocks){
@@ -119,7 +139,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   event.preventDefault();if(!db||!canAdjust)return;setError("");setMessage("");
   const item=items.find(x=>x.productId===draft.productId);if(!item){setError("Sélectionnez un produit.");return;}
   const amount=Number(draft.quantity);if(!Number.isFinite(amount)||amount<0||(draft.type!=="COUNT"&&amount===0)||!/^\d{1,11}(?:\.\d{1,3})?$/.test(draft.quantity)){setError("Quantité invalide.");return;}
-  const delta=draft.type==="COUNT"?amount-Number(item.quantity):draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(draft.type==="COUNT"&&amount<0){setError("La quantité comptée doit être positive ou nulle.");return;}if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
+  const delta=draft.type==="COUNT"?amount-Number(item.quantity):draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(draft.type==="COUNT"&&amount<0){setError("La quantité comptée doit être positive ou nulle.");return;}if(delta===0){setMessage("Aucun écart constaté : aucun mouvement nécessaire.");return;}if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
   try{
    const movementId=crypto.randomUUID();
    await enqueueLocalMutation(db,commerceId,{entity:"inventory-adjustment",entityId:movementId,operation:"create",baseVersion:item.version,
