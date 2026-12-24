@@ -147,7 +147,7 @@ async function main() {
   stdout.write("Elle refuse toute base contenant déjà un commerce ou un utilisateur.\n\n");
 
   const databaseUrl = new URL(process.env.DATABASE_URL);
-  const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\\//, ""));
+  const databaseName = decodeURIComponent(databaseUrl.pathname.slice(1));
   stdout.write(`Cible PostgreSQL : ${databaseUrl.hostname}:${databaseUrl.port || "5432"}/${databaseName}\n\n`);
 
   const commerceName = await ask("Nom du commerce : ");
