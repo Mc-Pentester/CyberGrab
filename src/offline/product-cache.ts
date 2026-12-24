@@ -91,12 +91,13 @@ export async function resolveProductConflict(
       tx.abort(); await done.catch(() => undefined);
       throw new Error("Impossible de conserver la version locale : la fiche serveur n’existe plus.");
     }
+    if (!globalThis.crypto?.randomUUID) { tx.abort(); await done.catch(() => undefined); throw new Error("Un générateur UUID sécurisé est requis pour résoudre le conflit."); }
     records.put({ ...current, serverVersion: remoteProduct.serverVersion, dirty: true } satisfies LocalRecord);
-    for (const job of conflicts) {
-      if (!globalThis.crypto?.randomUUID) { tx.abort(); await done.catch(() => undefined); throw new Error("Un générateur UUID sécurisé est requis pour résoudre le conflit."); }
-      outbox.put({ ...job, idempotencyKey: globalThis.crypto.randomUUID(), status: "pending", baseVersion: remoteProduct.serverVersion, attempts: 0,
-        nextAttemptAt: Date.now(), leaseUntil: null, leaseToken: null, lastError: undefined });
-    }
+    const [first, ...superseded] = conflicts;
+    outbox.put({ ...first, idempotencyKey: globalThis.crypto.randomUUID(), operation: current.deleted ? "delete" : "update",
+      payload: current.deleted ? null : current.data, localVersion: current.version, status: "pending", baseVersion: remoteProduct.serverVersion,
+      attempts: 0, nextAttemptAt: Date.now(), leaseUntil: null, leaseToken: null, lastError: undefined });
+    for (const job of superseded) outbox.delete(job.id);
   }
   await done;
 }
