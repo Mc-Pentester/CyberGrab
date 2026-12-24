@@ -34,14 +34,27 @@ export async function createSession(input: {
   const token = createOpaqueSessionToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
-  await prisma.session.create({
-    data: {
-      tokenHash: hashSessionToken(token),
-      userId: input.userId,
-      commerceId: input.commerceId,
-      membershipId: input.membershipId,
-      expiresAt,
-    },
+  await prisma.$transaction(async (tx) => {
+    const session = await tx.session.create({
+      data: {
+        tokenHash: hashSessionToken(token),
+        userId: input.userId,
+        commerceId: input.commerceId,
+        membershipId: input.membershipId,
+        expiresAt,
+      },
+      select: { id: true },
+    });
+    await tx.auditLog.create({
+      data: {
+        commerceId: input.commerceId,
+        actorId: input.userId,
+        action: "auth.session.create",
+        entityType: "session",
+        entityId: session.id,
+        metadata: { membershipId: input.membershipId },
+      },
+    });
   });
 
   return { token, expiresAt };
@@ -122,14 +135,26 @@ export async function resolveSession(token: string) {
 export async function revokeSession(token: string): Promise<void> {
   if (!token || token.length > 128) return;
 
-  await prisma.session.updateMany({
-    where: {
-      tokenHash: hashSessionToken(token),
-      status: SessionStatus.ACTIVE,
-    },
-    data: {
-      status: SessionStatus.REVOKED,
-      revokedAt: new Date(),
-    },
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.session.findFirst({
+      where: { tokenHash: hashSessionToken(token), status: SessionStatus.ACTIVE },
+      select: { id: true, userId: true, commerceId: true },
+    });
+    if (!existing) return;
+
+    await tx.session.updateMany({
+      where: { id: existing.id, status: SessionStatus.ACTIVE },
+      data: { status: SessionStatus.REVOKED, revokedAt: new Date() },
+    });
+    await tx.auditLog.create({
+      data: {
+        commerceId: existing.commerceId,
+        actorId: existing.userId,
+        action: "auth.session.revoke",
+        entityType: "session",
+        entityId: existing.id,
+        metadata: { reason: "user_logout" },
+      },
+    });
   });
 }
