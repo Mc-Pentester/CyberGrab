@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { openCommerceDatabase } from "@/src/offline/database";
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
 import { applyProductPullPage, cacheProductSnapshots, getOrCreateDeviceId, getProductCursor } from "@/src/offline/product-cache";
-import type { LocalRecord, OutboxJob } from "@/src/offline/types";
+import type { LocalRecord } from "@/src/offline/types";
 import type { PushMutationResult, PullResponse } from "@/src/sync/protocol";
 
 type Product = {
@@ -127,14 +127,15 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     }
   }, [commerceId, refreshLocal, syncProducts]);
 
+  useEffect(() => { void load(); }, [load]);
+
   useEffect(() => {
-    void load();
     const onOnline = () => { setOnline(true); if (db) void syncProducts(db).catch((cause) => setError(cause instanceof Error ? cause.message : "Synchronisation impossible.")); };
     const onOffline = () => setOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
-  }, [load, db, syncProducts]);
+  }, [db, syncProducts]);
 
   function editProduct(product: Product) {
     setEditingId(product.id);
@@ -165,7 +166,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
   }
 
   async function archiveProduct(product: Product) {
-    if (!db || !canArchive || !navigator.onLine && product.serverVersion === 0) return;
+    if (!db || !canArchive) return;
     if (!window.confirm("Archiver « " + product.name + " » ?")) return;
     try {
       const current = (await listLocalRecords(db, "product")).find((item) => item.id === product.id);
