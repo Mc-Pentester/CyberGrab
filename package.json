@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts",
+    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts tests/offline/product-cache.integration.test.ts",
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
     "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
     "test:auth": "node --conditions=react-server --import tsx --test tests/auth/security.test.ts tests/auth/rate-limit.integration.test.ts tests/auth/request-security.test.ts tests/auth/session.integration.test.ts tests/auth/permissions.test.ts tests/auth/user-management.integration.test.ts tests/auth/audit-log.integration.test.ts",
