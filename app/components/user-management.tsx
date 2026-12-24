@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { MembershipRole } from "@prisma/client";
 
@@ -37,7 +37,7 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -54,9 +54,9 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  useEffect(() => { void loadUsers(); }, []);
+  useEffect(() => { void loadUsers(); }, [loadUsers]);
 
   async function createUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -188,7 +188,7 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
                     <input
                       type="checkbox"
                       checked={draft.active}
-                      disabled={!canEdit || saving}
+                      disabled={!canEdit || !assignableRoles.includes(user.role) || saving}
                       onChange={(event) => setDrafts((previous) => ({
                         ...previous,
                         [user.membershipId]: { ...draft, active: event.target.checked },
