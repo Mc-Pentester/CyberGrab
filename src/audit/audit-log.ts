@@ -102,7 +102,7 @@ export async function listCommerceAuditLogs(actor: AuditActor, filters: AuditFil
   const actorIds = [...new Set(rows.map((row) => row.actorId).filter((id): id is string => Boolean(id)))];
   const users = actorIds.length
     ? await prisma.user.findMany({
-        where: { id: { in: actorIds } },
+        where: { id: { in: actorIds }, memberships: { some: { commerceId: actor.commerceId } } },
         select: { id: true, displayName: true, email: true },
       })
     : [];
