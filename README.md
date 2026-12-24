@@ -26,6 +26,10 @@ La fondation PWA est livrée : manifeste d'installation, icône, enregistrement 
 
 La première couche IndexedDB cloisonnée par commerce, les lectures locales et l'outbox atomique sont livrées. Elles ne constituent pas encore un moteur de synchronisation : aucun endpoint ne consomme les jobs, aucun écran métier n'est connecté et la synchronisation multi-appareils reste à développer et à vérifier.
 
+Les fondations d'authentification côté serveur sont livrées : sessions sécurisées, limitation persistante des tentatives, protections CSRF/Origin et routes de connexion/déconnexion. Le parcours de connexion mobile-first est en cours de revue.
+
+L'initialisation contrôlée du premier commerce et de son propriétaire est proposée via une commande opérateur, sans inscription publique. Voir [la procédure d'initialisation](docs/initial-setup.md).
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)
@@ -35,6 +39,7 @@ La première couche IndexedDB cloisonnée par commerce, les lectures locales et 
 - [Fondation PWA — périmètre livré et limites](docs/pwa.md)
 - [Module Restaurant et QR par table](docs/restaurant-qr.md)
 - [Sécurité](docs/security.md)
+- [Initialisation contrôlée du premier commerce](docs/initial-setup.md)
 - [Contribution](CONTRIBUTING.md)
 
 ## Règle absolue sur les paiements
