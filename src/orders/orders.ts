@@ -99,6 +99,51 @@ export async function listCommerceOrders(actor: OrderActor) {
   return orders.map(snapshot);
 }
 
+async function deductCompletedOrderStock(
+  tx: Prisma.TransactionClient,
+  actor: OrderActor,
+  deviceId: string,
+  order: { id: string; orderNumber: string; lines: Array<{ productId: string | null; quantity: Prisma.Decimal }> },
+) {
+  const productIds = [...new Set(order.lines.flatMap((line) => line.productId ? [line.productId] : []))];
+  if (productIds.length === 0) return;
+  const products = await tx.product.findMany({
+    where: { commerceId: actor.commerceId, id: { in: productIds } },
+    select: { id: true, kind: true, trackInventory: true },
+  });
+  const tracked = new Set(products.filter((product) => product.kind === "GOODS" && product.trackInventory).map((product) => product.id));
+  for (const line of order.lines) {
+    if (!line.productId || !tracked.has(line.productId)) continue;
+    const balance = await tx.inventoryBalance.findUnique({
+      where: { commerceId_productId: { commerceId: actor.commerceId, productId: line.productId } },
+    });
+    const before = balance?.quantity ?? new Prisma.Decimal(0);
+    const after = before.minus(line.quantity);
+    if (after.isNegative()) throw new OrderError(`Stock insuffisant pour terminer la commande ${order.orderNumber} (produit ${line.productId}).`, "CONFLICT");
+    const version = (balance?.version ?? 0) + 1;
+    const updated = await tx.inventoryBalance.upsert({
+      where: { commerceId_productId: { commerceId: actor.commerceId, productId: line.productId } },
+      create: { commerceId: actor.commerceId, productId: line.productId, quantity: after, version },
+      update: { quantity: after, version },
+    });
+    const idempotencyKey = "order-complete:" + createHash("sha256").update(order.id + ":" + line.productId).digest("hex");
+    const quantityDelta = line.quantity.negated();
+    await tx.inventoryMovement.create({
+      data: {
+        id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, productId: line.productId,
+        actorId: actor.userId, deviceId, idempotencyKey,
+        payloadHash: createHash("sha256").update(JSON.stringify({ orderId: order.id, productId: line.productId, quantityDelta: quantityDelta.toFixed(3), version })).digest("hex"),
+        type: "ISSUE", quantityDelta, quantityAfter: updated.quantity,
+        reason: "Sortie automatique à la clôture de la commande", reference: order.orderNumber, version,
+      },
+    });
+    await tx.inventoryChange.create({
+      data: { commerceId: actor.commerceId, productId: line.productId, serverVersion: version,
+        data: { productId: line.productId, quantity: updated.quantity.toFixed(3), version, updatedAt: updated.updatedAt.toISOString() } },
+    });
+  }
+}
+
 export async function applyOrderMutation(actor: OrderActor, deviceId: string, mutation: SyncMutation) {
   if (mutation.entity !== "order") throw new OrderError("Entité commande attendue.");
   const payloadHash = createHash("sha256").update(JSON.stringify({ entity: mutation.entity, entityId: mutation.entityId,
@@ -154,6 +199,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
       const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
       await authorize(tx, actor, requiredPermission);
+      if (nextStatus === "COMPLETED") await deductCompletedOrderStock(tx, actor, deviceId, current);
       order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true } });
     }
 
