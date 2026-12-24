@@ -172,11 +172,11 @@ export async function pullCommerceOrderChanges(actor: OrderActor, rawCursor: str
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new OrderError("Limite de synchronisation invalide.");
   const after = readCursor(actor.commerceId, rawCursor);
   const rows = await prisma.orderChange.findMany({ where: { commerceId: actor.commerceId, sequence: { gt: after } },
-    include: { order: { include: { lines: true } } }, orderBy: { sequence: "asc" }, take: limit + 1 });
+    orderBy: { sequence: "asc" }, take: limit + 1 });
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit);
   const last = page.length ? page[page.length - 1]!.sequence : after;
   return { protocolVersion: 1 as const, changes: page.map((row) => ({ changeCursor: makeCursor(actor.commerceId, row.sequence),
     entity: "order" as const, entityId: row.orderId, serverVersion: row.serverVersion, deleted: false,
-    data: snapshot(row.order) as unknown as JsonValue })), nextCursor: makeCursor(actor.commerceId, last), hasMore };
+    data: row.data as JsonValue | null })), nextCursor: makeCursor(actor.commerceId, last), hasMore };
 }
