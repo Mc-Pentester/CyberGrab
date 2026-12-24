@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import test,{after} from "node:test";
 import {applyDiningMutation,listDining,pullDiningChanges,DiningError} from "../../src/dining/dining";
+import type {JsonValue} from "../../src/offline/types";
 import {prisma} from "../../src/server/prisma";
 process.env.SYNC_CURSOR_SECRET="dining-integration-test-secret-at-least-32-bytes";
 const commerceIds:string[]=[],userIds:string[]=[];
@@ -13,7 +14,7 @@ async function setup(role:"OWNER"|"STAFF"="OWNER"){
  return{actor:{userId:user.id,commerceId:commerce.id,membershipId:membership.id}};
 }
 after(async()=>{if(commerceIds.length)await prisma.commerce.deleteMany({where:{id:{in:commerceIds}}});if(userIds.length)await prisma.user.deleteMany({where:{id:{in:userIds}}});await prisma.$disconnect();});
-function mutation(entity:"dining-area"|"dining-table",id:string,operation:"create"|"update"|"delete",baseVersion:number|null,payload:Record<string,unknown>|null,key=randomUUID()){
+function mutation(entity:"dining-area"|"dining-table",id:string,operation:"create"|"update"|"delete",baseVersion:number|null,payload:JsonValue|null,key=randomUUID()){
  return{idempotencyKey:key,entity,entityId:id,operation,baseVersion,localVersion:(baseVersion??0)+1,payload};
 }
 test("crée une salle et une table, déduplique la mutation et publie les changements",async()=>{
