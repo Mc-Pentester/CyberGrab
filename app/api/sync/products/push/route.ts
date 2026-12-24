@@ -17,7 +17,9 @@ export async function POST(request: Request) {
   try {
     const session = await getCurrentSession();
     if (!session) return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers: noStore });
-    const body = await readJsonObject(request, 13_000_000);
+    let body: Record<string, unknown>;
+    try { body = await readJsonObject(request, 13_000_000); }
+    catch { return NextResponse.json({ error: "Corps JSON invalide ou trop volumineux." }, { status: 400, headers: noStore }); }
     const push = parsePushRequest(body);
     if (push.mutations.some((mutation) => mutation.entity !== "product")) return NextResponse.json({ error: "Cette route accepte uniquement les mutations produit." }, { status: 400, headers: noStore });
     const actor = { userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id };
