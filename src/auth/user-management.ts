@@ -102,7 +102,11 @@ export async function createCommerceUser(
   ) {
     throw new UserManagementError("Les informations du compte sont invalides.", "INVALID");
   }
-  validatePassword(input.password);
+  try {
+    validatePassword(input.password);
+  } catch (error) {
+    throw new UserManagementError(error instanceof Error ? error.message : "Mot de passe invalide.", "INVALID");
+  }
 
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "commerces" WHERE "id" = ${actor.commerceId} FOR UPDATE`;
