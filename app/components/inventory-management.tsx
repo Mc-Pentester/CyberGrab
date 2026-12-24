@@ -5,7 +5,7 @@ import { openCommerceDatabase, META_STORE, RECORDS_STORE, requestResult, transac
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs } from "@/src/offline/outbox";
 import type { LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
-type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+";
+type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-";
 type Draft={productId:string;type:MovementType;quantity:string;reason:string;reference:string};
 function stockFromRecord(record:LocalRecord):Stock|null{
  if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
@@ -33,9 +33,16 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
    const jobs=(await listOutboxJobs(database)).filter(j=>j.entity==="inventory-adjustment"&&j.status!=="conflict").sort((a,b)=>a.sequence-b.sequence);
    for(const job of jobs.slice(0,50)){
     const response=await fetch("/api/sync/inventory/push",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({protocolVersion:1,deviceId,mutations:[{idempotencyKey:job.idempotencyKey,entity:job.entity,entityId:job.id,operation:job.operation,payload:job.payload,baseVersion:job.baseVersion,localVersion:job.localVersion}]})});
+     body:JSON.stringify({protocolVersion:1,deviceId,mutations:[{idempotencyKey:job.idempotencyKey,entity:job.entity,entityId:job.entityId,operation:job.operation,payload:job.payload,baseVersion:job.baseVersion,localVersion:job.localVersion}]})});
     const result=await response.json() as {results?:Array<{status:string;serverVersion:number}>;error?:string};
-    if(!response.ok||!result.results?.[0])throw new Error(result.error??"Synchronisation impossible.");
+    if(!response.ok||!result.results?.[0]){
+     const tx=database.transaction("outbox","readwrite"),done=transactionDone(tx),store=tx.objectStore("outbox");
+     const current=await requestResult<OutboxJob|undefined>(store.get(job.id));
+     if(current&&response.status>=400&&response.status<500)store.put({...current,status:"conflict",leaseToken:null,leaseUntil:null,lastError:result.error??"Mouvement refusé par le serveur."});
+     await done;
+     if(response.status>=400&&response.status<500)break;
+     throw new Error(result.error??"Synchronisation impossible.");
+    }
     const tx=database.transaction("outbox","readwrite"),done=transactionDone(tx),store=tx.objectStore("outbox");
     const current=await requestResult<OutboxJob|undefined>(store.get(job.id));
     if(current&&result.results[0].status==="conflict"){store.put({...current,status:"conflict",leaseToken:null,leaseUntil:null,lastError:"Modification concurrente du stock : vérification requise."});await done;break;}
@@ -81,7 +88,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   event.preventDefault();if(!db||!canAdjust)return;setError("");setMessage("");
   const item=items.find(x=>x.productId===draft.productId);if(!item){setError("Sélectionnez un produit.");return;}
   const amount=Number(draft.quantity);if(!Number.isFinite(amount)||amount<=0||!/^\d{1,11}(?:\.\d{1,3})?$/.test(draft.quantity)){setError("Quantité invalide.");return;}
-  const delta=draft.type==="ISSUE"?-amount:amount;if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
+  const delta=draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
   try{
    const movementId=crypto.randomUUID();
    await enqueueLocalMutation(db,commerceId,{entity:"inventory-adjustment",entityId:movementId,operation:"create",baseVersion:item.version,
@@ -98,7 +105,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   {error?<p role="alert" className="form-error">{error}</p>:null}{message?<p role="status" className="form-success">{message}</p>:null}
   {canAdjust?<form className="inventory-form" onSubmit={submit}><h2>Enregistrer un mouvement</h2>
    <label>Produit<select required value={draft.productId} onChange={e=>setDraft({...draft,productId:e.target.value})}><option value="">Choisir un produit</option>{items.map(i=><option key={i.productId} value={i.productId}>{i.productName}{i.sku?" · "+i.sku:""}</option>)}</select></label>
-   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option></select></label>
+   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option></select></label>
    <label>Quantité<input required inputMode="decimal" pattern="\d+(\.\d{1,3})?" value={draft.quantity} onChange={e=>setDraft({...draft,quantity:e.target.value})}/></label>
    <label>Motif<input required maxLength={500} value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
    <label>Référence (facultatif)<input maxLength={120} value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/></label>
