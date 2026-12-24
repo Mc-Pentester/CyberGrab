@@ -88,6 +88,10 @@ test("crée, résout et révoque une session liée au bon commerce et membership
   });
   assert.equal(revoked?.status, SessionStatus.REVOKED);
   assert.ok(revoked?.revokedAt);
+  const revokedAudit = await prisma.auditLog.findFirst({
+    where: { commerceId: commerceA.id, action: "auth.session.revoke", entityId: stored?.id },
+  });
+  assert.equal(revokedAudit?.actorId, user.id);
 });
 
 test("révoque une session lorsque le membership est désactivé", async () => {
