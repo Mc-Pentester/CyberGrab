@@ -3,7 +3,9 @@ export type OfflineEntity =
   | "product"
   | "inventory-adjustment"
   | "order"
-  | "service-request";
+  | "service-request"
+  | "dining-area"
+  | "dining-table";
 
 export type MutationOperation = "create" | "update" | "delete";
 export type OutboxStatus = "pending" | "processing" | "failed" | "conflict";

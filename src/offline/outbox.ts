@@ -19,6 +19,8 @@ const ALLOWED_OFFLINE_ENTITIES = new Set<OfflineEntity>([
   "inventory-adjustment",
   "order",
   "service-request",
+  "dining-area",
+  "dining-table",
 ]);
 
 function createId(): string {
