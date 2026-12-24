@@ -23,7 +23,7 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   setItems(records.filter(r=>!r.deleted).map(stockFromRecord).filter((x):x is Stock=>x!==null).sort((a,b)=>a.productName.localeCompare(b.productName)));
   const jobs=(await listOutboxJobs(database)).filter(j=>j.entity==="inventory-adjustment");
   setPending(jobs.filter(j=>j.status!=="conflict").length);setConflicts(jobs.filter(j=>j.status==="conflict"));
-  setHistory(records.filter(r=>r.data&&typeof r.data==="object"&&!Array.isArray(r.data)&&typeof (r.data as Record<string,unknown>).quantityDelta==="string")
+  setHistory(records.filter(r=>r.data&&typeof r.data==="object"&&!Array.isArray(r.data)&&typeof (r.data as Record<string,unknown>).quantityDelta==="string"&&typeof (r.data as Record<string,unknown>).createdAt==="string"&&typeof (r.data as Record<string,unknown>).productName==="string")
    .map(r=>r.data as unknown as Movement).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,50));
  },[]);
  const sync=useCallback(async(database:IDBDatabase)=>{
