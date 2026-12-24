@@ -196,7 +196,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     <div className="product-catalogue">
       <div className="catalogue-status" role="status">
         <span className={online ? "status-dot status-dot--online" : "status-dot"} />
-        {online ? "En ligne" : "Hors ligne"} · {pending} modification{pending > 1 ? "s" : ""} en attente
+        {online ? "En ligne" : "Hors ligne"} · {pending} modification{pending > 1 ? "s" : ""} en attente · {conflicts} conflit{conflicts > 1 ? "s" : ""} à résoudre
         {syncing ? " · Synchronisation…" : ""}
         <button className="button button--secondary" type="button" disabled={!online || syncing} onClick={() => db && void syncProducts(db)}>Synchroniser</button>
       </div>
