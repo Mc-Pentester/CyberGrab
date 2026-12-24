@@ -93,7 +93,8 @@ export async function resolveProductConflict(
     }
     records.put({ ...current, serverVersion: remoteProduct.serverVersion, dirty: true } satisfies LocalRecord);
     for (const job of conflicts) {
-      outbox.put({ ...job, status: "pending", baseVersion: remoteProduct.serverVersion, attempts: 0,
+      if (!globalThis.crypto?.randomUUID) { tx.abort(); await done.catch(() => undefined); throw new Error("Un générateur UUID sécurisé est requis pour résoudre le conflit."); }
+      outbox.put({ ...job, idempotencyKey: globalThis.crypto.randomUUID(), status: "pending", baseVersion: remoteProduct.serverVersion, attempts: 0,
         nextAttemptAt: Date.now(), leaseUntil: null, leaseToken: null, lastError: undefined });
     }
   }
