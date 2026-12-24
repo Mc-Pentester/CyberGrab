@@ -2,7 +2,7 @@ import "server-only";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { after } from "node:test";
-import { applyProductMutation, pullCommerceProductChanges, ProductSyncError } from "../../src/catalog/products";
+import { applyProductMutation, listCommerceProducts, pullCommerceProductChanges, ProductSyncError } from "../../src/catalog/products";
 import type { SyncMutation } from "../../src/sync/protocol";
 import { prisma } from "../../src/server/prisma";
 
@@ -13,7 +13,7 @@ const userIds: string[] = [];
 async function setup(label: string) {
   const commerce = await prisma.commerce.create({ data: { name: label, slug: "catalogue-" + suffix.slice(0, 8) + "-" + commerceIds.length } });
   commerceIds.push(commerce.id);
-  const user = await prisma.user.create({ data: { email: suffix + "-" + label.replace(/\\s/g, "") + "@example.test", displayName: label, passwordHash: "not-used-in-this-test" } });
+  const user = await prisma.user.create({ data: { email: suffix + "-" + label.replace(/\s/g, "") + "@example.test", displayName: label, passwordHash: "not-used-in-this-test" } });
   userIds.push(user.id);
   const membership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: user.id, role: "OWNER" } });
   return { userId: user.id, commerceId: commerce.id, membershipId: membership.id };
@@ -68,4 +68,25 @@ test("refuse la synchronisation pour un rôle sans droit de lecture catalogue", 
   const actor = await setup("Catalogue employé");
   await prisma.membership.update({ where: { id: actor.membershipId }, data: { role: "STAFF" } });
   await assert.rejects(pullCommerceProductChanges(actor, null), (error: unknown) => error instanceof ProductSyncError && error.code === "FORBIDDEN");
+});
+
+
+test("versionne les modifications et conserve les produits archivés", async () => {
+  const actor = await setup("Catalogue archivage");
+  const create = createMutation(randomUUID(), randomUUID());
+  await applyProductMutation(actor, "device-a", create);
+  const base = create.payload as Record<string, string | boolean | null>;
+  const update: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2,
+    payload: { ...base, price: "13.00" } };
+  const updated = await applyProductMutation(actor, "device-a", update);
+  assert.equal(updated.serverVersion, 2);
+  const archive: SyncMutation = { ...update, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3,
+    payload: { ...base, price: "13.00", status: "ARCHIVED" } };
+  const archived = await applyProductMutation(actor, "device-a", archive);
+  assert.equal(archived.serverVersion, 3);
+  const products = await listCommerceProducts(actor);
+  assert.equal(products.length, 1);
+  assert.equal(products[0]?.status, "ARCHIVED");
+  const changes = await pullCommerceProductChanges(actor, null, 20);
+  assert.deepEqual(changes.changes.map((item) => item.serverVersion), [1, 2, 3]);
 });
