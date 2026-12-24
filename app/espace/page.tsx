@@ -24,7 +24,7 @@ export default async function WorkspacePage() {
           {hasPermission(session.membership.role, "users.read") ? (
             <Link className="button button--secondary" href="/espace/utilisateurs">Utilisateurs</Link>
           ) : null}
-          {hasPermission(session.membership.role, "products.read") ? (
+          {hasPermission(session.membership.role, "customers.read") ? (\n            <Link className="button button--secondary" href="/espace/clients">Clients</Link>\n          ) : null}\n          {hasPermission(session.membership.role, "products.read") ? (
             <Link className="button button--secondary" href="/espace/catalogue">Catalogue</Link>
           ) : null}
           {hasPermission(session.membership.role, "inventory.read") ? (
