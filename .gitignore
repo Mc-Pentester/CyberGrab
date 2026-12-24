@@ -45,3 +45,6 @@ coverage/
 # OS files
 Desktop.ini
 ehthumbs.db
+
+# Next.js generated files
+.next/

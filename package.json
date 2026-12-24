@@ -28,11 +28,11 @@
     "test:orders": "node --conditions=react-server --import tsx --test tests/orders/orders.integration.test.ts"
   },
   "dependencies": {
+    "@prisma/client": "6.19.3",
+    "argon2": "0.44.0",
     "next": "^15.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "@prisma/client": "6.19.0",
-    "argon2": "0.44.0",
     "server-only": "0.0.1"
   },
   "devDependencies": {
@@ -42,12 +42,23 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.0.0",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^16.0.0",
-    "postcss": "^8.5.0",
+    "playwright": "^1.66.1",
+    "postcss": "8.5.35",
+    "prisma": "6.19.3",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.9.0",
-    "prisma": "6.19.0"
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.1"
+    },
+    "postcss": "8.5.35"
   }
 }
