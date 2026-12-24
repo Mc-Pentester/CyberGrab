@@ -18,13 +18,17 @@ export type Permission =
   | "customers.read"
   | "customers.create"
   | "customers.update"
-  | "customers.archive";
+  | "customers.archive"
+  | "orders.read"
+  | "orders.create"
+  | "orders.update"
+  | "orders.manage";
 
 const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
-  OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive"],
-  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive"],
-  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update"],
-  STAFF: ["products.read", "inventory.read", "customers.read"],
+  OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive", "orders.read", "orders.create", "orders.update", "orders.manage"],
+  ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive", "orders.read", "orders.create", "orders.update", "orders.manage"],
+  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "orders.read", "orders.create", "orders.update"],
+  STAFF: ["products.read", "inventory.read", "customers.read", "orders.read", "orders.create"],
 };
 
 export function hasPermission(role: MembershipRole, permission: Permission): boolean {

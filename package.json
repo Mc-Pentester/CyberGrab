@@ -24,7 +24,8 @@
     "db:bootstrap-owner": "node scripts/bootstrap-owner.mjs",
     "postinstall": "prisma generate",
     "db:migrate:deploy": "prisma migrate deploy",
-    "test:customers": "node --conditions=react-server --import tsx --test tests/customers/customers.integration.test.ts"
+    "test:customers": "node --conditions=react-server --import tsx --test tests/customers/customers.integration.test.ts",
+    "test:orders": "node --conditions=react-server --import tsx --test tests/orders/orders.integration.test.ts"
   },
   "dependencies": {
     "next": "^15.5.0",

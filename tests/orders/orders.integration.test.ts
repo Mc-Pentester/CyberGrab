@@ -1,0 +1,69 @@
+import "server-only";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test, { after } from "node:test";
+import { applyOrderMutation, listCommerceOrders, pullCommerceOrderChanges, OrderError } from "../../src/orders/orders";
+import type { SyncMutation } from "../../src/sync/protocol";
+import { prisma } from "../../src/server/prisma";
+
+process.env.SYNC_CURSOR_SECRET = "orders-test-secret-with-at-least-32-bytes";
+const commerceIds: string[] = [];
+const userIds: string[] = [];
+async function setup() {
+  const suffix = randomUUID();
+  const commerce = await prisma.commerce.create({ data: { name: "Commandes " + suffix.slice(0, 8), slug: "orders-" + suffix } });
+  commerceIds.push(commerce.id);
+  const user = await prisma.user.create({ data: { email: suffix + "@orders.test", displayName: "Test commandes", passwordHash: "not-used" } });
+  userIds.push(user.id);
+  const membership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: user.id, role: "OWNER" } });
+  const product = await prisma.product.create({ data: { commerceId: commerce.id, name: "Café", sku: "CAF-" + suffix.slice(0, 6), unit: "sac",
+    price: "12.50", currencyCode: "HTG", trackInventory: true } });
+  return { actor: { userId: user.id, commerceId: commerce.id, membershipId: membership.id }, product };
+}
+after(async () => {
+  if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
+  if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.$disconnect();
+});
+function createMutation(id: string, productId: string, key = randomUUID()): SyncMutation {
+  return { idempotencyKey: key, entity: "order", entityId: id, operation: "create", baseVersion: 0, localVersion: 1,
+    payload: { customerId: null, fulfillmentType: "COUNTER", note: "Commande de test",
+      lines: [{ productId, quantity: "2" }] } };
+}
+
+test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
+  const { actor, product } = await setup();
+  const mutation = createMutation(randomUUID(), product.id);
+  const first = await applyOrderMutation(actor, "device-one", mutation);
+  assert.equal(first.status, "applied");
+  assert.equal(first.serverVersion, 1);
+  const replay = await applyOrderMutation(actor, "device-one", mutation);
+  assert.equal(replay.status, "duplicate");
+  const orders = await listCommerceOrders(actor);
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0]?.total, "25.00");
+  assert.equal(orders[0]?.lines[0]?.unitPrice, "12.50");
+});
+
+test("applique les transitions autorisées et publie chaque version au pull", async () => {
+  const { actor, product } = await setup();
+  const create = createMutation(randomUUID(), product.id);
+  await applyOrderMutation(actor, "device-one", create);
+  const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2,
+    payload: { status: "CONFIRMED" } };
+  const confirmed = await applyOrderMutation(actor, "device-one", confirm);
+  assert.equal(confirmed.serverVersion, 2);
+  const invalid: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3,
+    payload: { status: "DRAFT" } };
+  await assert.rejects(applyOrderMutation(actor, "device-one", invalid), (error: unknown) => error instanceof OrderError);
+  const pulled = await pullCommerceOrderChanges(actor, null, 20);
+  assert.deepEqual(pulled.changes.map((change) => change.serverVersion), [1, 2]);
+  assert.equal(pulled.changes[1]?.entity, "order");
+});
+
+test("refuse une commande utilisant un produit d’un autre commerce", async () => {
+  const first = await setup();
+  const second = await setup();
+  const mutation = createMutation(randomUUID(), second.product.id);
+  await assert.rejects(applyOrderMutation(first.actor, "device-one", mutation), (error: unknown) => error instanceof OrderError);
+});
