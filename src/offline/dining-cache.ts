@@ -1,0 +1,15 @@
+import type {LocalRecord,JsonValue} from "./types";
+import {META_STORE,OUTBOX_STORE,RECORDS_STORE,type CommerceDatabase,requestResult,transactionDone} from "./database";
+import type {ServerChange} from "../sync/protocol";
+export async function getDiningCursor(db:CommerceDatabase):Promise<string|null>{const tx=db.transaction(META_STORE,"readonly");const done=transactionDone(tx);const v=await requestResult<{key:string;value:string}|undefined>(tx.objectStore(META_STORE).get("dining-cursor"));await done;return v?.value??null;}
+export async function cacheDiningSnapshots(db:CommerceDatabase,commerceId:string,areas:Record<string,unknown>[]):Promise<void>{
+ const tx=db.transaction(RECORDS_STORE,"readwrite");const done=transactionDone(tx);const store=tx.objectStore(RECORDS_STORE);
+ for(const area of areas){if(typeof area.id!=="string"||typeof area.version!=="number")continue;const current=await requestResult<LocalRecord|undefined>(store.get(["dining-area",area.id]));if(!current?.dirty)store.put({id:area.id,commerceId,entity:"dining-area",version:area.version,serverVersion:area.version,updatedAt:typeof area.updatedAt==="string"?area.updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:area as unknown as JsonValue} satisfies LocalRecord);
+  if(Array.isArray(area.tables))for(const table of area.tables){if(!table||typeof table!=="object")continue;const t=table as Record<string,unknown>;if(typeof t.id!=="string"||typeof t.version!=="number")continue;const old=await requestResult<LocalRecord|undefined>(store.get(["dining-table",t.id]));if(!old?.dirty)store.put({id:t.id,commerceId,entity:"dining-table",version:t.version,serverVersion:t.version,updatedAt:typeof t.updatedAt==="string"?t.updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:t as unknown as JsonValue} satisfies LocalRecord);}
+ }await done;
+}
+export async function applyDiningPullPage(db:CommerceDatabase,commerceId:string,changes:ServerChange[],nextCursor:string):Promise<void>{
+ const tx=db.transaction([RECORDS_STORE,OUTBOX_STORE,META_STORE],"readwrite");const done=transactionDone(tx);const records=tx.objectStore(RECORDS_STORE),outbox=tx.objectStore(OUTBOX_STORE);const jobs=await requestResult<Array<{id:string;entity:string;entityId:string;status:string;leaseUntil:number|null;leaseToken:string|null}>>(outbox.getAll());
+ for(const c of changes){if(c.entity!=="dining-area"&&c.entity!=="dining-table")continue;const current=await requestResult<LocalRecord|undefined>(records.get([c.entity,c.entityId]));if(current?.dirty&&current.serverVersion!==null&&c.serverVersion<=current.serverVersion)continue;if(current?.dirty){for(const j of jobs)if(j.entity===c.entity&&j.entityId===c.entityId&&j.status!=="conflict")outbox.put({...j,status:"conflict",leaseUntil:null,leaseToken:null,lastError:"Salle ou table modifiée sur un autre appareil."});continue;}records.put({id:c.entityId,commerceId,entity:c.entity,version:c.serverVersion,serverVersion:c.serverVersion,updatedAt:new Date().toISOString(),dirty:false,deleted:c.deleted,data:c.data??null} satisfies LocalRecord);}
+ tx.objectStore(META_STORE).put({key:"dining-cursor",value:nextCursor});await done;
+}
