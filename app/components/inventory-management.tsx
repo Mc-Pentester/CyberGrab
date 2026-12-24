@@ -135,6 +135,13 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   })().catch((e:unknown)=>setError(e instanceof Error?e.message:"Stock indisponible."));
   return()=>{active=false;window.removeEventListener("online",onNetwork);window.removeEventListener("offline",onNetwork);};
  },[commerceId,refresh,sync]);
+ async function discardConflict(job:OutboxJob){
+  if(!db||job.status!=="conflict"||!window.confirm("Ce mouvement n'a pas été appliqué. Voulez-vous l'ignorer définitivement après vérification ?"))return;
+  const tx=db.transaction(["outbox",RECORDS_STORE],"readwrite"),done=transactionDone(tx);
+  const current=await requestResult<OutboxJob|undefined>(tx.objectStore("outbox").get(job.id));
+  if(current?.status==="conflict"){tx.objectStore("outbox").delete(job.id);tx.objectStore(RECORDS_STORE).delete(["inventory-adjustment",job.entityId]);}
+  await done;await refresh(db);
+ }
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!db||!canAdjust)return;setError("");setMessage("");
   const item=items.find(x=>x.productId===draft.productId);if(!item){setError("Sélectionnez un produit.");return;}
@@ -166,6 +173,10 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><strong>{i.quantity} {i.unit}</strong></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
   <h2>Historique récent</h2>
   {history.length?<div className="inventory-list">{history.map(m=><article className="inventory-row" key={m.id}><div><strong>{m.productName} · {m.type}</strong><small>{m.reason} · {new Date(m.createdAt).toLocaleString("fr-FR")}</small></div><strong>{m.quantityDelta} {m.unit}</strong></article>)}</div>:<p>Aucun mouvement synchronisé pour le moment.</p>}
-  {conflicts.length?<div role="alert"><h3>Mouvements à vérifier</h3><p>{conflicts.length} mouvement(s) n’ont pas été appliqués à cause d’une modification concurrente. Vérifiez le stock réel et saisissez un nouvel ajustement.</p></div>:null}
+  {conflicts.length?<div role="alert"><h3>Mouvements à vérifier</h3><p>Ces mouvements n’ont pas été appliqués. Vérifiez le stock courant, puis créez un nouveau mouvement si nécessaire. Vous pouvez ensuite ignorer chaque demande non appliquée.</p>
+   {conflicts.map(job=>{const payload=job.payload&&typeof job.payload==="object"&&!Array.isArray(job.payload)?job.payload as Record<string,unknown>:{};const product=items.find(i=>i.productId===payload.productId);
+    return <article className="inventory-row" key={job.id}><div><strong>{product?.productName??"Produit"}</strong><small>{String(payload.quantityDelta??"")} · {job.lastError??"Conflit de synchronisation"}</small></div>
+     <button className="button button--secondary" type="button" onClick={()=>void discardConflict(job)}>Ignorer le mouvement non appliqué</button></article>;
+   })}</div>:null}
  </section>;
 }
