@@ -86,6 +86,9 @@ jobs:
       - name: Tester la gestion des clients et sa synchronisation multi-appareils
         run: npm run test:customers
 
+      - name: Tester le cycle des commandes et la synchronisation multi-appareils
+        run: npm run test:orders
+
       - name: Vérifier ESLint
         run: npm run lint
 
