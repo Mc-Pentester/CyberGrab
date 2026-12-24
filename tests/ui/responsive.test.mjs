@@ -67,3 +67,21 @@ test("les liens de navigation mobile conduisent aux sections attendues", async (
   assert.equal(await page.locator("#secteurs").count(), 1);
   await page.close();
 });
+
+test("l'écran de connexion est utilisable sans débordement sur téléphone et desktop", async () => {
+  const page = await browser.newPage();
+  for (const width of [320, 360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${baseUrl}/connexion`, { waitUntil: "networkidle" });
+    assert.equal(await page.getByRole("heading", { name: "Connectez-vous à votre commerce" }).count(), 1);
+    assert.equal(await page.getByLabel("Identifiant du commerce").count(), 1);
+    assert.equal(await page.getByLabel("Adresse e-mail").count(), 1);
+    assert.equal(await page.getByLabel("Mot de passe", { exact: true }).count(), 1);
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    assert.ok(dimensions.document <= dimensions.viewport, `login overflow at ${width}px: ${JSON.stringify(dimensions)}`);
+  }
+  await page.close();
+});

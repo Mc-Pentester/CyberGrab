@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </a>
             ))}
           </nav>
-          <a className="header-action" href="#modules">Explorer la plateforme</a>
+          <Link className="header-action" href="/connexion">Connexion</Link>
         </div>
       </header>
       <main id="contenu" className="app-content" tabIndex={-1}>{children}</main>
