@@ -2,7 +2,7 @@
 
 ## Périmètre livré
 - Quantité courante par produit suivi en stock, dans le périmètre d'un commerce.
-- Mouvements d'entrée, de sortie et d'ajustement positif ; quantités décimales jusqu'à trois décimales.
+- Mouvements d'entrée, de sortie, ajustements positifs/négatifs et comptages physiques ponctuels ; quantités décimales jusqu'à trois décimales.
 - Motif obligatoire, référence facultative, auteur, appareil, date, quantité après mouvement et version.
 - Historique append-only : une correction est un nouveau mouvement, jamais une édition.
 - Refus des sorties qui rendraient le stock négatif.
@@ -20,7 +20,7 @@
 
 ## Limites
 - Un seul emplacement logique par commerce ; multi-entrepôts et transferts inter-sites viendront ensuite.
-- Pas encore de comptage d'inventaire avec session de comptage, lots, numéros de série, péremptions, réservations, seuils d'alerte ou valorisation.
+- Pas encore de sessions de comptage multi-utilisateurs, lots, numéros de série, péremptions, réservations, seuils d'alerte ou valorisation.
 - Quantité décimale à trois décimales ; unités métier définies dans le catalogue.
 - La suppression physique d'un produit ayant des mouvements est empêchée par la relation historique.
 
