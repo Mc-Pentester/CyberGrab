@@ -131,7 +131,12 @@ export async function applyProductMutation(actor: ProductActor, deviceId: string
     await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "product." + mutation.operation,
       entityType: "product", entityId: product.id, metadata: { sku: product.sku, name: product.name, version: product.version } } });
     return response;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch((error: unknown) => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new ProductSyncError("Cette référence SKU ou ce code-barres existe déjà dans ce commerce.", "CONFLICT");
+    }
+    throw error;
+  });
 }
 
 export async function pullCommerceProductChanges(actor: ProductActor, cursor: string | null, limit = 100) {
