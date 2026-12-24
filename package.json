@@ -16,9 +16,11 @@
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
     "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
     "test:auth": "node --conditions=react-server --import tsx --test tests/auth/security.test.ts tests/auth/rate-limit.integration.test.ts tests/auth/request-security.test.ts tests/auth/session.integration.test.ts",
+    "test:bootstrap": "node --test tests/bootstrap/initial-setup.test.mjs",
     "test:ui:responsive": "node --test tests/ui/responsive.test.mjs",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
+    "db:bootstrap-owner": "node scripts/bootstrap-owner.mjs",
     "postinstall": "prisma generate",
     "db:migrate:deploy": "prisma migrate deploy"
   },
