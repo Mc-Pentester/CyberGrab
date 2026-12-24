@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { hashPassword, validatePassword, verifyPassword } from "@/src/auth/password";
 import { getCurrentSession } from "@/src/auth/current-session";
@@ -35,7 +34,7 @@ export async function POST(request: Request) {
     const session = await getCurrentSession();
     if (!session) return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers: noStore });
     const body = await readJsonObject(request);
-    if (typeof body.currentPassword !== "string" || typeof body.newPassword !== "string") {
+    if (typeof body.currentPassword !== "string" || body.currentPassword.length > 1024 || typeof body.newPassword !== "string") {
       return NextResponse.json({ error: "Mot de passe invalide." }, { status: 400, headers: noStore });
     }
     validatePassword(body.newPassword);
