@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { openCommerceDatabase, META_STORE, RECORDS_STORE, requestResult, transactionDone } from "@/src/offline/database";
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
-import type { LocalRecord, OutboxJob } from "@/src/offline/types";
+import type { JsonValue, LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
 type Movement={id:string;productName:string;type:string;quantityDelta:string;quantityAfter:string;reason:string;createdAt:string;unit:string};
 type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-"|"COUNT";
@@ -91,7 +91,7 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
    for(let page=0;page<20;page++){
     const url=new URL("/api/sync/inventory/pull",window.location.origin);if(cursor)url.searchParams.set("cursor",cursor);url.searchParams.set("limit","200");
     const response=await fetch(url,{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Téléchargement du stock impossible.");
-    const body=await response.json() as {changes:Array<{entityId:string;serverVersion:number;data:Record<string,unknown>}>;nextCursor:string;hasMore:boolean};
+    const body=await response.json() as {changes:Array<{entityId:string;serverVersion:number;data:{[key:string]:JsonValue}}>;nextCursor:string;hasMore:boolean};
     const remaining=await listOutboxJobs(database);
     const tx=database.transaction([RECORDS_STORE,META_STORE],"readwrite"),done=transactionDone(tx),store=tx.objectStore(RECORDS_STORE);
     for(const change of body.changes){
