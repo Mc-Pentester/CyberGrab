@@ -146,10 +146,19 @@ async function main() {
   stdout.write("ATTENTION : cette opération crée le premier commerce et son compte propriétaire.\n");
   stdout.write("Elle refuse toute base contenant déjà un commerce ou un utilisateur.\n\n");
 
+  const databaseUrl = new URL(process.env.DATABASE_URL);
+  const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\\//, ""));
+  stdout.write(`Cible PostgreSQL : ${databaseUrl.hostname}:${databaseUrl.port || "5432"}/${databaseName}\n\n`);
+
   const commerceName = await ask("Nom du commerce : ");
   const commerceSlug = await ask("Identifiant URL (slug) : ");
   const ownerName = await ask("Nom du propriétaire : ");
   const email = await ask("E-mail du propriétaire : ");
+  const confirmation = await ask('Pour confirmer la création, tapez exactement INITIALISER : ');
+  if (confirmation !== "INITIALISER") {
+    throw new Error("Initialisation annulée : confirmation incorrecte.");
+  }
+
   const password = await readHidden("Mot de passe (saisie masquée) : ");
   const passwordConfirmation = await readHidden("Confirmer le mot de passe : ");
 
