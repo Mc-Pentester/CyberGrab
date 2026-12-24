@@ -64,9 +64,9 @@ test("les curseurs de synchronisation sont signés et cloisonnés par commerce",
   await assert.rejects(pullCommerceProductChanges(first, "999.invalid"), /Curseur de synchronisation invalide/);
 });
 
-test("refuse la synchronisation pour un rôle sans droit de lecture catalogue", async () => {
-  const actor = await setup("Catalogue employé");
-  await prisma.membership.update({ where: { id: actor.membershipId }, data: { role: "STAFF" } });
+test("refuse la synchronisation pour une adhésion désactivée", async () => {
+  const actor = await setup("Catalogue adhésion désactivée");
+  await prisma.membership.update({ where: { id: actor.membershipId }, data: { active: false } });
   await assert.rejects(pullCommerceProductChanges(actor, null), (error: unknown) => error instanceof ProductSyncError && error.code === "FORBIDDEN");
 });
 
