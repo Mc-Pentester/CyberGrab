@@ -245,3 +245,44 @@ button, input, select, textarea { font: inherit; }
   .auth-page__secure { font-size: .72rem; }
   .login-form { padding: 1rem; }
 }
+
+
+/* Gestion des utilisateurs et des accès */
+.workspace-header__actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; }
+.workspace-header__actions .button { min-height: 2.65rem; padding: .65rem .85rem; font-size: .84rem; }
+.workspace-card--intro { margin-bottom: 1.5rem; }
+.workspace-card--intro h1 { margin-bottom: .5rem; }
+.user-management { width: min(100%, 64rem); margin: 0 auto; display: grid; gap: 1.25rem; }
+.user-management .workspace-card { width: 100%; margin: 0; }
+.user-management h2 { margin: .45rem 0 1rem; font-size: 1.35rem; }
+.user-management__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.user-management__form .form-field:nth-child(3) { grid-column: 1 / -1; }
+.user-management__form button { align-self: end; }
+.user-management__heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.user-management__heading h2 { margin-bottom: 0; }
+.user-management__list { display: grid; gap: .8rem; }
+.user-management__row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 1.1fr); gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--line); }
+.user-management__identity { min-width: 0; display: grid; align-content: start; gap: .2rem; }
+.user-management__identity span, .user-management__identity small, .user-management__row > small { color: var(--muted); overflow-wrap: anywhere; }
+.user-management__controls { display: grid; grid-template-columns: minmax(8rem, 1fr) auto auto; align-items: end; gap: .65rem; }
+.user-management__controls .form-field span { font-size: .78rem; color: var(--muted); }
+.user-management__active { min-height: 2.9rem; display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.user-management__active input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+.user-management__controls .button { min-height: 2.9rem; padding: .6rem .75rem; font-size: .8rem; }
+.user-management button:disabled, .user-management select:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 760px) {
+  .workspace-header__actions { gap: .35rem; }
+  .workspace-header__actions .button { padding: .55rem .65rem; font-size: .76rem; }
+  .user-management__form { grid-template-columns: minmax(0, 1fr); }
+  .user-management__form .form-field:nth-child(3) { grid-column: auto; }
+  .user-management__row { grid-template-columns: minmax(0, 1fr); }
+  .user-management__controls { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .user-management__controls .form-field { grid-column: 1 / -1; }
+  .user-management__controls .button { grid-column: 2; }
+}
+@media (max-width: 390px) {
+  .workspace-header__actions { max-width: 70%; }
+  .workspace-header__actions .button { font-size: .7rem; }
+  .user-management__controls { grid-template-columns: minmax(0, 1fr); }
+  .user-management__controls .button { grid-column: 1; }
+}
