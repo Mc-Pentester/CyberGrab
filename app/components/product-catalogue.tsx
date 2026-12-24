@@ -13,7 +13,7 @@ type Product = {
   kind: "GOODS" | "SERVICE"; unit: string; price: string; currencyCode: string; trackInventory: boolean; status: "ACTIVE" | "ARCHIVED";
   version: number; serverVersion: number; updatedAt: string;
 };
-type Draft = Omit<Product, "id" | "version" | "serverVersion" | "updatedAt">;
+type Draft = Omit<Product, "id" | "version" | "serverVersion" | "updatedAt" | "description" | "category" | "sku" | "barcode"> & { description: string; category: string; sku: string; barcode: string };
 const EMPTY: Draft = { name: "", description: "", category: "", sku: "", barcode: "", kind: "GOODS", unit: "unité", price: "", currencyCode: "", trackInventory: false, status: "ACTIVE" };
 
 function toProduct(record: LocalRecord): Product | null {
@@ -78,12 +78,12 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
             throw new Error(reason);
           }
           const result = body.results[0];
-          if (result.status === "applied" || result.status === "duplicate") {
-            await acknowledgeOutboxJob(database, job.id, job.leaseToken!, result.serverVersion);
+          if (result.status === "rejected") {
+            await markOutboxJobConflict(database, job.id, job.leaseToken!, result.message);
           } else if (result.status === "conflict") {
             await markOutboxJobConflict(database, job.id, job.leaseToken!, "Le produit a été modifié sur un autre appareil.");
           } else {
-            await markOutboxJobConflict(database, job.id, job.leaseToken!, result.message);
+            await acknowledgeOutboxJob(database, job.id, job.leaseToken!, result.serverVersion);
           }
         } catch (cause) {
           const currentJobs = await listOutboxJobs(database);
