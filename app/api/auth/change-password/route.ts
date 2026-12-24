@@ -33,7 +33,10 @@ export async function POST(request: Request) {
   try {
     const session = await getCurrentSession();
     if (!session) return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers: noStore });
-    const body = await readJsonObject(request);
+    let body: Record<string, unknown>;
+    try { body = await readJsonObject(request); } catch {
+      return NextResponse.json({ error: "Corps JSON invalide ou trop volumineux." }, { status: 400, headers: noStore });
+    }
     if (typeof body.currentPassword !== "string" || body.currentPassword.length > 1024 || typeof body.newPassword !== "string") {
       return NextResponse.json({ error: "Mot de passe invalide." }, { status: 400, headers: noStore });
     }
