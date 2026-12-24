@@ -188,7 +188,7 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
                     <input
                       type="checkbox"
                       checked={draft.active}
-                      disabled={!canEdit || !assignableRoles.includes(user.role) || saving}
+                      disabled={!canEdit || saving}
                       onChange={(event) => setDrafts((previous) => ({
                         ...previous,
                         [user.membershipId]: { ...draft, active: event.target.checked },
@@ -201,7 +201,7 @@ export function UserManagement({ assignableRoles, manageableTargetRoles, current
                   </button>
                 </div>
                 {isSelf ? <small>Votre propre compte ne peut pas être modifié ici.</small> : null}
-                {isOwner ? <small>Le compte propriétaire est protégé.</small> : null}
+                {isOwner ? <small>Le rôle propriétaire ne peut pas être modifié ici.</small> : null}
               </article>
             );
           })}
