@@ -70,6 +70,7 @@ model Commerce {
   productChanges ProductChange[]
   productMutations ProductMutation[]
   orders Order[]
+  orderLines OrderLine[]
   orderChanges OrderChange[]
   orderMutations OrderMutation[]
 
@@ -362,6 +363,7 @@ model Order {
   commerce        Commerce             @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   customer        Customer?            @relation(fields: [commerceId, customerId], references: [commerceId, id], onDelete: Restrict)
   lines           OrderLine[]
+  changes         OrderChange[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, orderNumber])
