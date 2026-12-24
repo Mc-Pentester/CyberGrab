@@ -15,6 +15,6 @@ export default async function InventoryPage() {
   </header>
   <section className="workspace-card workspace-card--intro"><p className="eyebrow">Gestion commerciale</p><h1>Gestion des stocks</h1>
    <p className="workspace-card__welcome">Suivez les quantités et enregistrez les entrées, sorties et ajustements. Les mouvements restent traçables et se synchronisent après reconnexion.</p></section>
-  <InventoryManagement commerceId={session.commerce.id} canAdjust={hasPermission(session.membership.role,"inventory.adjust")}/>
+  <InventoryManagement commerceId={session.commerce.id} canAdjust={hasPermission(session.membership.role,"inventory.adjust")} canCount={hasPermission(session.membership.role,"inventory.count")}/>
  </main>;
 }
