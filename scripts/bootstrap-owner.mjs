@@ -171,7 +171,7 @@ async function main() {
     stdout.write("\nInitialisation terminée.\n");
     stdout.write(`Commerce : ${result.commerceName} (${result.commerceSlug})\n`);
     stdout.write(`Compte propriétaire : ${result.ownerEmail}\n`);
-    stdout.write("Vous pouvez maintenant vous connecter depuis l’interface CyberGrab.\n");
+    stdout.write("Le propriétaire pourra se connecter dès que l’interface /connexion sera déployée.\n");
   } finally {
     await prisma.$disconnect();
   }
