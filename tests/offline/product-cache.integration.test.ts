@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import test, { afterEach } from "node:test";
 import { openCommerceDatabase } from "../../src/offline/database";
 import { enqueueLocalMutation, getLocalRecord, listOutboxJobs } from "../../src/offline/outbox";
-import { applyProductPullPage, getProductCursor, resolveProductConflict } from "../../src/offline/product-cache";
+import { applyProductPullPage, cacheProductSnapshots, getProductCursor, resolveProductConflict } from "../../src/offline/product-cache";
 import type { ServerChange } from "../../src/sync/protocol";
 
 const opened: IDBDatabase[] = [];
@@ -83,4 +83,30 @@ test("résout un conflit en rebasant explicitement la version locale", async () 
   assert.equal(after.baseVersion, 2);
   assert.notEqual(after.idempotencyKey, before.idempotencyKey);
   assert.equal(((await getLocalRecord(db, "product", "product-e"))?.data as { name: string }).name, "Version locale");
+});
+
+test("marque indisponible un produit supprimé du catalogue distant", async () => {
+  const { db, commerceId } = await setup();
+  const product = (id: string, serverVersion = 1) => ({ id, name: id, price: "10.00", currencyCode: "HTG",
+    unit: "unité", status: "ACTIVE", serverVersion, version: serverVersion, updatedAt: new Date().toISOString() });
+  await cacheProductSnapshots(db, commerceId, [product("still-active"), product("removed")]);
+  await cacheProductSnapshots(db, commerceId, [product("still-active", 2)]);
+  const removed = await getLocalRecord(db, "product", "removed");
+  assert.equal(removed?.deleted, true);
+  assert.equal(removed?.dirty, false);
+  assert.equal((await getLocalRecord(db, "product", "still-active"))?.serverVersion, 2);
+});
+
+test("conserve la modification locale mais bloque sa mutation si le produit a été supprimé à distance", async () => {
+  const { db, commerceId } = await setup();
+  const product = { id: "removed-during-edit", name: "Produit", price: "10.00", currencyCode: "HTG",
+    unit: "unité", status: "ACTIVE", serverVersion: 1, version: 1, updatedAt: new Date().toISOString() };
+  await cacheProductSnapshots(db, commerceId, [product]);
+  await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: product.id, operation: "update",
+    baseVersion: 1, expectedLocalVersion: 1, payload: { ...product, name: "Nom local" } });
+  await cacheProductSnapshots(db, commerceId, []);
+  const local = await getLocalRecord(db, "product", product.id);
+  assert.equal(local?.deleted, true);
+  assert.equal((local?.data as { name: string }).name, "Nom local");
+  assert.equal((await listOutboxJobs(db))[0]?.status, "conflict");
 });
