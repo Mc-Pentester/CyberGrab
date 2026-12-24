@@ -69,6 +69,10 @@ test("crée, résout et révoque une session liée au bon commerce et membership
 
   const resolved = await resolveSession(created.token);
   assert.ok(resolved);
+  const createdAudit = await prisma.auditLog.findFirst({
+    where: { commerceId: commerceA.id, action: "auth.session.create", entityId: stored?.id },
+  });
+  assert.equal(createdAudit?.actorId, user.id);
   assert.equal(resolved.user.id, user.id);
   assert.equal(resolved.commerce.id, commerceA.id);
   assert.equal(resolved.commerce.slug, commerceA.slug);
