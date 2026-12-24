@@ -13,7 +13,7 @@ function stockFromRecord(record:LocalRecord):Stock|null{
  const d=record.data as Record<string,unknown>;if(typeof d.productName!=="string"||typeof d.quantity!=="string")return null;
  return {productId:record.id,productName:d.productName,sku:typeof d.sku==="string"?d.sku:null,unit:typeof d.unit==="string"?d.unit:"unité",quantity:d.quantity,version:record.version,updatedAt:record.updatedAt};
 }
-export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;canAdjust:boolean}){
+export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:string;canAdjust:boolean;canCount:boolean}){
  const [db,setDb]=useState<IDBDatabase|null>(null),[items,setItems]=useState<Stock[]>([]);
  const [draft,setDraft]=useState<Draft>({productId:"",type:"RECEIPT",quantity:"",reason:"",reference:""});
  const [pending,setPending]=useState(0),[conflicts,setConflicts]=useState<OutboxJob[]>([]),[history,setHistory]=useState<Movement[]>([]);
@@ -143,7 +143,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   try{
    const movementId=crypto.randomUUID();
    await enqueueLocalMutation(db,commerceId,{entity:"inventory-adjustment",entityId:movementId,operation:"create",baseVersion:item.version,
-    payload:{productId:item.productId,type:draft.type==="ISSUE"?"ISSUE":draft.type==="RECEIPT"?"RECEIPT":"ADJUSTMENT",quantityDelta:delta.toFixed(3),reason:draft.reason.trim(),reference:draft.reference.trim()||null}});
+    payload:{productId:item.productId,type:draft.type==="COUNT"?"COUNT":draft.type==="ISSUE"?"ISSUE":draft.type==="RECEIPT"?"RECEIPT":"ADJUSTMENT",quantityDelta:delta.toFixed(3),reason:draft.reason.trim(),reference:draft.reference.trim()||null}});
    const tx=db.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);
    tx.objectStore(RECORDS_STORE).put({id:item.productId,commerceId,entity:"inventory-adjustment",version:item.version+1,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:true,deleted:false,
     data:{...item,quantity:(Number(item.quantity)+delta).toFixed(3),version:item.version+1}} satisfies LocalRecord);
@@ -156,7 +156,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
   {error?<p role="alert" className="form-error">{error}</p>:null}{message?<p role="status" className="form-success">{message}</p>:null}
   {canAdjust?<form className="inventory-form" onSubmit={submit}><h2>Enregistrer un mouvement</h2>
    <label>Produit<select required value={draft.productId} onChange={e=>setDraft({...draft,productId:e.target.value})}><option value="">Choisir un produit</option>{items.map(i=><option key={i.productId} value={i.productId}>{i.productName}{i.sku?" · "+i.sku:""}</option>)}</select></label>
-   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option><option value="COUNT">Inventaire physique (quantité réelle)</option></select></label>
+   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option>{canCount?<option value="COUNT">Inventaire physique (quantité réelle)</option>:null}</select></label>
    <label>{draft.type==="COUNT"?"Quantité comptée":"Quantité"}<input required inputMode="decimal" pattern="\d+(\.\d{1,3})?" value={draft.quantity} onChange={e=>setDraft({...draft,quantity:e.target.value})}/></label>
    <label>Motif<input required maxLength={500} value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
    <label>Référence (facultatif)<input maxLength={120} value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/></label>
