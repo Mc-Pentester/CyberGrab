@@ -9,7 +9,7 @@ import { prisma } from "../server/prisma";
 
 export type OrderActor = { userId: string; commerceId: string; membershipId: string };
 export class OrderError extends Error {
-  constructor(message: string, public readonly code: "FORBIDDEN" | "INVALID" | "CONFLICT" | "NOT_FOUND" | "CONFIGURATION" = "INVALID") {
+  constructor(message: string, public readonly code: "FORBIDDEN" | "INVALID" | "CONFLICT" | "NOT_FOUND" | "CONFIGURATION" | "DEPENDENCY_MISSING" = "INVALID") {
     super(message); this.name = "OrderError";
   }
 }
@@ -117,7 +117,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       if (mutation.baseVersion !== null && mutation.baseVersion !== 0) throw new OrderError("Version initiale de commande invalide.");
       const input = parseInput(mutation.payload!);
       if (input.customerId && !await tx.customer.findFirst({ where: { id: input.customerId, commerceId: actor.commerceId, deletedAt: null } })) {
-        throw new OrderError("Le client sélectionné n’existe plus dans ce commerce.", "DEPENDENCY_MISSING" as never);
+        throw new OrderError("Le client sélectionné n’existe plus dans ce commerce.", "DEPENDENCY_MISSING");
       }
       const products = await tx.product.findMany({ where: { commerceId: actor.commerceId, id: { in: input.lines.map((line) => line.productId) },
         status: "ACTIVE", deletedAt: null } });
