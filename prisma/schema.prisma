@@ -49,9 +49,6 @@ model Commerce {
   products    Product[]
   productChanges ProductChange[]
   productMutations ProductMutation[]
-  inventoryBalances InventoryBalance[]
-  inventoryMovements InventoryMovement[]
-  inventoryChanges InventoryChange[]
 
   @@map("commerces")
 }
@@ -223,7 +220,6 @@ model InventoryBalance {
   quantity    Decimal  @default(0) @db.Decimal(14, 3)
   version     Int      @default(0)
   updatedAt   DateTime @updatedAt @map("updated_at")
-  commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   product     Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Cascade)
 
   @@unique([commerceId, productId])
@@ -246,7 +242,6 @@ model InventoryMovement {
   reference      String?  @db.VarChar(120)
   version        Int
   createdAt      DateTime @default(now()) @map("created_at")
-  commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   product        Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
 
   @@unique([commerceId, idempotencyKey])
@@ -262,7 +257,6 @@ model InventoryChange {
   serverVersion Int    @map("server_version")
   data        Json
   createdAt   DateTime @default(now()) @map("created_at")
-  commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   product     Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Cascade)
 
   @@index([commerceId, sequence])
