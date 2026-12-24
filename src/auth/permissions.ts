@@ -23,7 +23,7 @@ export type Permission =
 const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive"],
   ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive"],
-  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count"],
+  MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update"],
   STAFF: ["products.read", "inventory.read", "customers.read"],
 };
 
