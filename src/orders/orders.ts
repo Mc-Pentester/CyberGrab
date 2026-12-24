@@ -109,7 +109,7 @@ async function deductCompletedOrderStock(
   if (productIds.length === 0) return;
   const products = await tx.product.findMany({
     where: { commerceId: actor.commerceId, id: { in: productIds } },
-    select: { id: true, kind: true, trackInventory: true },
+    select: { id: true, name: true, sku: true, unit: true, kind: true, trackInventory: true },
   });
   const tracked = new Set(products.filter((product) => product.kind === "GOODS" && product.trackInventory).map((product) => product.id));
   for (const line of order.lines) {
