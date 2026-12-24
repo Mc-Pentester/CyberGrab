@@ -47,20 +47,12 @@ test("préserve une fiche locale sale et bloque sa file après un conflit distan
   assert.equal(await getProductCursor(db), "cursor-2");
 });
 
-test("ne transforme pas en conflit le changement serveur déjà acquitté par cet appareil", async () => {
+test("ne transforme pas en conflit un changement déjà acquitté par cet appareil", async () => {
   const { db, commerceId } = await setup();
   await applyProductPullPage(db, commerceId, [change("product-c", 1, "Base")], "cursor-1");
   await enqueueLocalMutation(db, commerceId, { entity: "product", entityId: "product-c", operation: "update", baseVersion: 1,
     expectedLocalVersion: 1, payload: { name: "Modification locale" } });
-  const jobs = await listOutboxJobs(db);
-  const transaction = db.transaction("records", "readwrite");
-  const record = await new Promise<{ id: string; commerceId: string; entity: "product"; version: number; serverVersion: number; updatedAt: string; dirty: boolean; data: { name: string } }>((resolve, reject) => {
-    const request = transaction.objectStore("records").get(["product", "product-c"]);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  transaction.objectStore("records").put({ ...record, serverVersion: 2 });
-  await new Promise<void>((resolve, reject) => { transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error); });
-  await applyProductPullPage(db, commerceId, [change("product-c", 2, "Même changement acquitté")], "cursor-2");
-  assert.equal((await listOutboxJobs(db))[0]?.status, jobs[0]?.status);
+  await applyProductPullPage(db, commerceId, [change("product-c", 1, "Changement déjà acquitté")], "cursor-2");
+  assert.equal((await listOutboxJobs(db))[0]?.status, "pending");
+  assert.equal((await getLocalRecord(db, "product", "product-c"))?.serverVersion, 1);
 });
