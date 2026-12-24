@@ -7,11 +7,11 @@ import type { SyncMutation } from "../../src/sync/protocol";
 import { prisma } from "../../src/server/prisma";
 
 process.env.SYNC_CURSOR_SECRET = "orders-test-secret-with-at-least-32-bytes";
-const suffix = randomUUID();
 const commerceIds: string[] = [];
 const userIds: string[] = [];
 async function setup() {
-  const commerce = await prisma.commerce.create({ data: { name: "Commandes " + suffix.slice(0, 6), slug: "orders-" + suffix.slice(0, 8) } });
+  const suffix = randomUUID();
+  const commerce = await prisma.commerce.create({ data: { name: "Commandes " + suffix.slice(0, 8), slug: "orders-" + suffix } });
   commerceIds.push(commerce.id);
   const user = await prisma.user.create({ data: { email: suffix + "@orders.test", displayName: "Test commandes", passwordHash: "not-used" } });
   userIds.push(user.id);
@@ -28,7 +28,7 @@ after(async () => {
 function createMutation(id: string, productId: string, key = randomUUID()): SyncMutation {
   return { idempotencyKey: key, entity: "order", entityId: id, operation: "create", baseVersion: 0, localVersion: 1,
     payload: { customerId: null, fulfillmentType: "COUNTER", note: "Commande de test",
-      lines: [{ productId, quantity: "2", unitPrice: "0.01", lineTotal: "0.02" }] } };
+      lines: [{ productId, quantity: "2" }] } };
 }
 
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
