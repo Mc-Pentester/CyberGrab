@@ -26,6 +26,6 @@ export default async function OrdersPage() {
       <h1>Gestion des commandes</h1>
       <p className="workspace-card__welcome">Créez et suivez les commandes. Les brouillons et changements de statut sont enregistrés localement et synchronisés à la reconnexion. Les paiements ne sont jamais confirmés hors ligne.</p>
     </section>
-    <OrderManagement commerceId={session.commerce.id} canCreate={hasPermission(session.membership.role, "orders.create")} canUpdate={hasPermission(session.membership.role, "orders.update")} />
+    <OrderManagement commerceId={session.commerce.id} canCreate={hasPermission(session.membership.role, "orders.create")} canUpdate={hasPermission(session.membership.role, "orders.update")} canManage={hasPermission(session.membership.role, "orders.manage")} />
   </main>;
 }
