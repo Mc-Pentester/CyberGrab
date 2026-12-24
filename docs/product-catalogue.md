@@ -29,7 +29,7 @@ Le serveur vérifie les permissions, l’appartenance du produit au commerce, le
 - Lecture depuis le cache local ; création, modification et archivage sont écrits atomiquement avec un job outbox.
 - L’identifiant produit est généré une seule fois côté appareil et reste identique après synchronisation.
 - Le client pousse les jobs produit dans l’ordre de l’entité, réutilise la clé d’idempotence et acquitte uniquement avec le bail actif.
-- Le pull applique les changements et le curseur dans une transaction locale. Un changement distant concurrent ne remplace pas une fiche locale sale : il marque les jobs concernés en conflit.
+- Le pull applique les changements et le curseur dans une transaction locale. Un changement distant concurrent ne remplace pas une fiche locale sale : il marque les jobs concernés en conflit.\n- L’interface propose explicitement de conserver la version serveur ou de rebaser la version locale sur la dernière version serveur ; le choix local génère de nouvelles clés d’idempotence.
 - Les erreurs temporaires utilisent le backoff existant ; les rejets permanents et conflits sont conservés pour arbitrage.
 - Les données locales ne sont pas une sauvegarde et ne sont pas chiffrées au repos par l’application.
 
@@ -39,4 +39,4 @@ SYNC_CURSOR_SECRET : secret HMAC d’au moins 32 octets aléatoires, partagé pa
 
 ## Limites et suites
 
-Le module ne gère pas encore les mouvements de stock, les variantes, les images, les taxes, les promotions, les recettes ni les paiements. trackInventory prépare le rattachement au futur module inventaire sans inventer de quantité disponible. La résolution guidée des conflits devra être ajoutée avant d’automatiser leur arbitrage.
+Le module ne gère pas encore les mouvements de stock, les variantes, les images, les taxes, les promotions, les recettes ni les paiements. trackInventory prépare le rattachement au futur module inventaire sans inventer de quantité disponible. Les conflits restent visibles jusqu’à une décision explicite de l’utilisateur ; aucun arbitrage automatique n’est effectué.
