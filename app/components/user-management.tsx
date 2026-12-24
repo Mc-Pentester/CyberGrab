@@ -21,8 +21,9 @@ const ROLE_LABELS: Record<MembershipRole, string> = {
   STAFF: "Employé",
 };
 
-export function UserManagement({ assignableRoles, currentUserId }: {
+export function UserManagement({ assignableRoles, manageableTargetRoles, currentUserId }: {
   assignableRoles: MembershipRole[];
+  manageableTargetRoles: MembershipRole[];
   currentUserId: string;
 }) {
   const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -157,7 +158,7 @@ export function UserManagement({ assignableRoles, currentUserId }: {
             const draft = drafts[user.membershipId] ?? { role: user.role, active: user.active };
             const isSelf = user.userId === currentUserId;
             const isOwner = user.role === "OWNER";
-            const canEdit = !isSelf && !isOwner;
+            const canEdit = !isSelf && manageableTargetRoles.includes(user.role);
             const changed = draft.role !== user.role || draft.active !== user.active;
             return (
               <article className="user-management__row" key={user.membershipId}>
@@ -172,7 +173,7 @@ export function UserManagement({ assignableRoles, currentUserId }: {
                     <select
                       className="form-input"
                       value={draft.role}
-                      disabled={!canEdit || saving}
+                      disabled={!canEdit || !assignableRoles.includes(user.role) || saving}
                       onChange={(event) => setDrafts((previous) => ({
                         ...previous,
                         [user.membershipId]: { ...draft, role: event.target.value as MembershipRole },
