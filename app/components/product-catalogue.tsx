@@ -37,6 +37,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
   const [filter, setFilter] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [pending, setPending] = useState(0);
+  const [conflicts, setConflicts] = useState(0);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
@@ -48,6 +49,7 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
     setProducts(records.filter((record) => !record.deleted).map(toProduct).filter((item): item is Product => item !== null));
     const jobs = await listOutboxJobs(database);
     setPending(jobs.filter((job) => job.entity === "product" && job.status !== "conflict").length);
+    setConflicts(jobs.filter((job) => job.entity === "product" && job.status === "conflict").length);
   }, []);
 
   const syncProducts = useCallback(async (database: IDBDatabase) => {
@@ -65,7 +67,13 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
               payload: job.payload, baseVersion: job.baseVersion, localVersion: job.localVersion,
             }] }) });
           const body = await response.json() as { results?: PushMutationResult[]; error?: string };
-          if (!response.ok || !body.results?.[0]) throw new Error(body.error ?? "Le serveur n’a pas confirmé la synchronisation.");
+          if (!response.ok || !body.results?.[0]) {
+            const reason = body.error ?? "Le serveur n’a pas confirmé la synchronisation.";
+            if (response.status >= 400 && response.status < 500) await markOutboxJobConflict(database, job.id, job.leaseToken!, reason);
+            else await markOutboxJobFailed(database, job.id, job.leaseToken!, reason);
+            if (response.status >= 400 && response.status < 500) continue;
+            throw new Error(reason);
+          }
           const result = body.results[0];
           if (result.status === "applied" || result.status === "duplicate") {
             await acknowledgeOutboxJob(database, job.id, job.leaseToken!, result.serverVersion);
@@ -75,7 +83,9 @@ export function ProductCatalogue({ commerceId, canManage, canArchive }: { commer
             await markOutboxJobConflict(database, job.id, job.leaseToken!, result.message);
           }
         } catch (cause) {
-          await markOutboxJobFailed(database, job.id, job.leaseToken!, cause instanceof Error ? cause.message : "Erreur de synchronisation.");
+          const currentJobs = await listOutboxJobs(database);
+          const stillProcessing = currentJobs.some((item) => item.id === job.id && item.status === "processing");
+          if (stillProcessing) await markOutboxJobFailed(database, job.id, job.leaseToken!, cause instanceof Error ? cause.message : "Erreur de synchronisation.");
           throw cause;
         }
       }
