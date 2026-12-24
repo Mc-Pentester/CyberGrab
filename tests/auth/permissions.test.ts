@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { assignableRoles, canAssignRole, canManageMembership, hasPermission, manageableTargetRoles } from "../../src/auth/permissions";
 
+test("OWNER et ADMIN peuvent lire le journal d’audit, les autres rôles non", () => {
+  assert.equal(hasPermission("OWNER", "audit.read"), true);
+  assert.equal(hasPermission("ADMIN", "audit.read"), true);
+  assert.equal(hasPermission("MANAGER", "audit.read"), false);
+  assert.equal(hasPermission("STAFF", "audit.read"), false);
+});
+
 test("OWNER, ADMIN et MANAGER disposent uniquement des droits de gestion prévus", () => {
   for (const role of ["OWNER", "ADMIN", "MANAGER"] as const) {
     assert.equal(hasPermission(role, "users.read"), true);
