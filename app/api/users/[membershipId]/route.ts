@@ -42,7 +42,10 @@ export async function PATCH(
   try {
     const session = await getCurrentSession();
     if (!session) return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers: noStore });
-    const body = await readJsonObject(request);
+    let body: Record<string, unknown>;
+    try { body = await readJsonObject(request); } catch {
+      return NextResponse.json({ error: "Corps JSON invalide ou trop volumineux." }, { status: 400, headers: noStore });
+    }
     const input: { role?: MembershipRole; active?: boolean } = {};
     if (body.role !== undefined) {
       if (!["ADMIN", "MANAGER", "STAFF"].includes(String(body.role))) {
