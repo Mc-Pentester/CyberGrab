@@ -31,7 +31,7 @@ export function canManageMembership(
   actorRole: MembershipRole,
   targetRole: MembershipRole,
 ): boolean {
-  if (targetRole === "OWNER") return false;
+  if (targetRole === "OWNER") return actorRole === "OWNER";
   if (actorRole === "OWNER") return true;
   if (actorRole === "ADMIN") return targetRole === "MANAGER" || targetRole === "STAFF";
   if (actorRole === "MANAGER") return targetRole === "STAFF";
@@ -41,4 +41,11 @@ export function canManageMembership(
 export function assignableRoles(actorRole: MembershipRole): MembershipRole[] {
   return (["ADMIN", "MANAGER", "STAFF"] as const)
     .filter((role) => canAssignRole(actorRole, role));
+}
+
+export function manageableTargetRoles(actorRole: MembershipRole): MembershipRole[] {
+  if (actorRole === "OWNER") return ["OWNER", "ADMIN", "MANAGER", "STAFF"];
+  if (actorRole === "ADMIN") return ["MANAGER", "STAFF"];
+  if (actorRole === "MANAGER") return ["STAFF"];
+  return [];
 }
