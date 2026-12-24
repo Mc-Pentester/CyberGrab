@@ -19,7 +19,7 @@ export default async function AccountPage() {
     <main className="workspace-page">
       <header className="workspace-header">
         <Link className="brand" href="/espace">Cyber<span>Grab</span></Link>
-        <Link className="button button--secondary" href="/espace">Retour à l'espace</Link>
+        <Link className="button button--secondary" href="/espace">Retour à l’espace</Link>
       </header>
       <section className="workspace-card">
         <p className="eyebrow">Sécurité du compte</p>
