@@ -9,7 +9,7 @@ import { prisma } from "../server/prisma";
 
 export type ProductActor = { userId: string; commerceId: string; membershipId: string };
 export class ProductSyncError extends Error {
-  constructor(message: string, public readonly code: "FORBIDDEN" | "INVALID" | "CONFLICT" | "NOT_FOUND" = "INVALID") {
+  constructor(message: string, public readonly code: "FORBIDDEN" | "INVALID" | "CONFLICT" | "NOT_FOUND" | "CONFIGURATION" = "INVALID") {
     super(message); this.name = "ProductSyncError";
   }
 }
@@ -59,7 +59,7 @@ async function requireProductActor(tx: Prisma.TransactionClient, actor: ProductA
 
 function cursorSecret(): Buffer {
   const secret = process.env.SYNC_CURSOR_SECRET;
-  if (!secret || Buffer.byteLength(secret) < 32) throw new ProductSyncError("SYNC_CURSOR_SECRET doit contenir au moins 32 octets.", "INVALID");
+  if (!secret || Buffer.byteLength(secret) < 32) throw new ProductSyncError("SYNC_CURSOR_SECRET doit contenir au moins 32 octets.", "CONFIGURATION");
   return Buffer.from(secret, "utf8");
 }
 function makeCursor(commerceId: string, sequence: bigint): string {
