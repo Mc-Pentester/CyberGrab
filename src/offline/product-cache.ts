@@ -31,9 +31,14 @@ export async function cacheProductSnapshots(db: CommerceDatabase, commerceId: st
   const done = transactionDone(tx);
   const store = tx.objectStore(RECORDS_STORE);
   const outbox = tx.objectStore(OUTBOX_STORE);
-  const incoming = new Map<string, Record<string, unknown>>();
+  type ProductSnapshot = Record<string, unknown> & { id: string; serverVersion: number; updatedAt?: unknown };
+  const incoming = new Map<string, ProductSnapshot>();
   for (const product of products) {
-    if (typeof product.id === "string" && typeof product.serverVersion === "number") incoming.set(product.id, product);
+    const id = product.id;
+    const serverVersion = product.serverVersion;
+    if (typeof id === "string" && typeof serverVersion === "number") {
+      incoming.set(id, { ...product, id, serverVersion });
+    }
   }
   const existing = await requestResult<LocalRecord[]>(store.index("by-entity").getAll("product"));
   const jobs = await requestResult<Array<{ id: string; entity: string; entityId: string; status: string; leaseUntil: number | null; leaseToken: string | null; lastError?: string }>>(outbox.getAll());
