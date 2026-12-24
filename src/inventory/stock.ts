@@ -131,3 +131,15 @@ export async function pullInventoryChanges(actor: InventoryActor, cursor: string
     entity: "inventory-adjustment" as const, entityId: row.productId, serverVersion: row.serverVersion, deleted: false, data: row.data as JsonValue })),
     nextCursor: makeCursor(actor.commerceId, last), hasMore: rows.length > limit };
 }
+
+export async function listInventoryMovements(actor: InventoryActor) {
+  const membership = await prisma.membership.findFirst({ where: { id: actor.membershipId, userId: actor.userId, commerceId: actor.commerceId,
+    active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
+  if (!membership || !hasPermission(membership.role, "inventory.read")) throw new InventoryError("Permission insuffisante.", "FORBIDDEN");
+  const rows = await prisma.inventoryMovement.findMany({ where: { commerceId: actor.commerceId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50,
+    include: { product: { select: { name: true, sku: true, unit: true } } } });
+  return rows.map((row) => ({ id: row.id, productId: row.productId, productName: row.product.name, sku: row.product.sku,
+    unit: row.product.unit, type: row.type, quantityDelta: row.quantityDelta.toFixed(3), quantityAfter: row.quantityAfter.toFixed(3),
+    reason: row.reason, reference: row.reference, version: row.version, createdAt: row.createdAt.toISOString() }));
+}
