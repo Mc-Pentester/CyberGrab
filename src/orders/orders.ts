@@ -154,6 +154,70 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
       const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
       await authorize(tx, actor, requiredPermission);
+
+      // La sortie de stock est atomique avec la finalisation de la commande.
+      // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
+      if (nextStatus === "COMPLETED") {
+        const trackedProductIds = [...new Set(current.lines.filter((line) => line.productId !== null).map((line) => line.productId!))];
+        const trackedProducts = await tx.product.findMany({
+          where: { commerceId: actor.commerceId, id: { in: trackedProductIds }, kind: "GOODS", trackInventory: true, deletedAt: null },
+          select: { id: true, name: true, sku: true, unit: true },
+        });
+        const trackedById = new Map(trackedProducts.map((product) => [product.id, product]));
+        for (const line of current.lines) {
+          if (!line.productId || !trackedById.has(line.productId)) continue;
+          const product = trackedById.get(line.productId)!;
+          const balance = await tx.inventoryBalance.findUnique({
+            where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
+          });
+          const before = balance?.quantity ?? new Prisma.Decimal(0);
+          const delta = line.quantity.negated();
+          const after = before.plus(delta);
+          if (after.isNegative()) {
+            throw new OrderError(`Stock insuffisant pour « ${product.name} » : ${before.toFixed(3)} disponible(s), ${line.quantity.toFixed(3)} requis.`, "DEPENDENCY_MISSING");
+          }
+
+          const idempotencyKey = `order:${current.id}:complete:${product.id}`;
+          const payloadHash = createHash("sha256").update(JSON.stringify({
+            orderId: current.id, productId: product.id, quantity: line.quantity.toFixed(3), orderNumber: current.orderNumber,
+          })).digest("hex");
+          const priorMovement = await tx.inventoryMovement.findFirst({
+            where: { commerceId: actor.commerceId, idempotencyKey },
+          });
+          if (priorMovement) {
+            if (priorMovement.payloadHash !== payloadHash) throw new OrderError("Sortie de stock déjà enregistrée avec un contenu différent.", "CONFLICT");
+            continue;
+          }
+
+          const version = (balance?.version ?? 0) + 1;
+          const updatedBalance = await tx.inventoryBalance.upsert({
+            where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
+            create: { commerceId: actor.commerceId, productId: product.id, quantity: after, version },
+            update: { quantity: after, version },
+          });
+          const movementId = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
+          await tx.inventoryMovement.create({
+            data: {
+              id: movementId, commerceId: actor.commerceId, productId: product.id, actorId: actor.userId,
+              deviceId: "server-order-workflow", idempotencyKey, payloadHash, type: "ISSUE",
+              quantityDelta: delta, quantityAfter: after, reason: `Vente — commande ${current.orderNumber}`,
+              reference: current.orderNumber, version,
+            },
+          });
+          await tx.inventoryChange.create({
+            data: { commerceId: actor.commerceId, productId: product.id, serverVersion: version,
+              data: { productId: product.id, productName: product.name, sku: product.sku, unit: product.unit,
+                quantity: updatedBalance.quantity.toFixed(3), version, updatedAt: updatedBalance.updatedAt.toISOString() } },
+          });
+          await tx.auditLog.create({
+            data: { commerceId: actor.commerceId, actorId: actor.userId, action: "inventory.order_issue",
+              entityType: "inventory", entityId: product.id,
+              metadata: { orderId: current.id, orderNumber: current.orderNumber, movementId, quantityDelta: delta.toFixed(3),
+                quantityAfter: after.toFixed(3), currencyCode: current.currencyCode } },
+          });
+        }
+      }
+
       order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true } });
     }
 
