@@ -44,9 +44,6 @@ CREATE UNIQUE INDEX "inventory_movements_commerce_id_idempotency_key_key" ON "in
 CREATE INDEX "inventory_movements_commerce_id_product_id_created_at_idx" ON "inventory_movements"("commerce_id", "product_id", "created_at");
 CREATE INDEX "inventory_movements_commerce_id_created_at_idx" ON "inventory_movements"("commerce_id", "created_at");
 CREATE INDEX "inventory_changes_commerce_id_sequence_idx" ON "inventory_changes"("commerce_id", "sequence");
-ALTER TABLE "inventory_balances" ADD CONSTRAINT "inventory_balances_commerce_id_fkey" FOREIGN KEY ("commerce_id") REFERENCES "commerces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "inventory_balances" ADD CONSTRAINT "inventory_balances_commerce_product_fkey" FOREIGN KEY ("commerce_id", "product_id") REFERENCES "products"("commerce_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_commerce_id_fkey" FOREIGN KEY ("commerce_id") REFERENCES "commerces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "inventory_movements" ADD CONSTRAINT "inventory_movements_commerce_product_fkey" FOREIGN KEY ("commerce_id", "product_id") REFERENCES "products"("commerce_id", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
-ALTER TABLE "inventory_changes" ADD CONSTRAINT "inventory_changes_commerce_id_fkey" FOREIGN KEY ("commerce_id") REFERENCES "commerces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "inventory_changes" ADD CONSTRAINT "inventory_changes_commerce_product_fkey" FOREIGN KEY ("commerce_id", "product_id") REFERENCES "products"("commerce_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
