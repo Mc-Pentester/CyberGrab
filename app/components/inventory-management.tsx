@@ -43,7 +43,7 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
       const reason=result.error??"Synchronisation impossible.";
       if(response.status>=400&&response.status<500)await markOutboxJobConflict(database,job.id,job.leaseToken!,reason);
       else await markOutboxJobFailed(database,job.id,job.leaseToken!,reason);
-      if(response.status>=400&&response.status<500)continue;
+      if(response.status>=400&&response.status<500)break;
       throw new Error(reason);
      }
      const outcome=result.results[0];
@@ -55,6 +55,16 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
      throw cause;
     }
    }
+   const remainingJobs=await listOutboxJobs(database);
+   const localStocks=await listLocalRecords(database,"inventory-adjustment");
+   const cleanTx=database.transaction(RECORDS_STORE,"readwrite"),cleanDone=transactionDone(cleanTx),cleanStore=cleanTx.objectStore(RECORDS_STORE);
+   for(const local of localStocks){
+    const isMovement=local.data&&typeof local.data==="object"&&!Array.isArray(local.data)&&typeof (local.data as Record<string,unknown>).quantityDelta==="string";
+    if(isMovement)continue;
+    const queued=remainingJobs.some(j=>j.entity==="inventory-adjustment"&&j.payload&&typeof j.payload==="object"&&!Array.isArray(j.payload)&&j.payload.productId===local.id);
+    if(local.dirty&&!queued)cleanStore.put({...local,dirty:false,serverVersion:local.version});
+   }
+   await cleanDone;
    const cursorTx=database.transaction(META_STORE,"readonly");
    const cursorEntry=await requestResult<{key:string;value:string}|undefined>(cursorTx.objectStore(META_STORE).get("inventory-cursor"));
    let cursor=cursorEntry?.value??null;
@@ -71,6 +81,14 @@ export function InventoryManagement({commerceId,canAdjust}:{commerceId:string;ca
      store.put({id:change.entityId,commerceId,entity:"inventory-adjustment",version:change.serverVersion,serverVersion:change.serverVersion,updatedAt:String(change.data.updatedAt??new Date().toISOString()),dirty:false,deleted:false,data:change.data} satisfies LocalRecord);
     }
     tx.objectStore(META_STORE).put({key:"inventory-cursor",value:body.nextCursor});await done;cursor=body.nextCursor;if(!body.hasMore)break;
+   }
+   const movementResponse=await fetch("/api/inventory/movements",{credentials:"same-origin",cache:"no-store"});
+   if(movementResponse.ok){
+    const movementBody=await movementResponse.json() as {movements:Array<Movement&{productId:string;sku:string|null;reference:string|null;version:number}>};
+    const tx=database.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);
+    for(const movement of movementBody.movements)tx.objectStore(RECORDS_STORE).put({id:movement.id,commerceId,entity:"inventory-adjustment",version:movement.version,serverVersion:movement.version,
+     updatedAt:movement.createdAt,dirty:false,deleted:false,data:movement} satisfies LocalRecord);
+    await done;
    }
    setMessage("Stock synchronisé.");
   }finally{setBusy(false);await refresh(database);}
