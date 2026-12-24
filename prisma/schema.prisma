@@ -47,6 +47,9 @@ model Commerce {
   sessions    Session[]
   auditLogs   AuditLog[]
   products    Product[]
+  customers   Customer[]
+  customerChanges CustomerChange[]
+  customerMutations CustomerMutation[]
   productChanges ProductChange[]
   productMutations ProductMutation[]
 
