@@ -54,3 +54,12 @@ test("tous les rôles peuvent consulter le catalogue ; seuls les rôles autoris�
   assert.equal(hasPermission("ADMIN", "products.archive"), true);
   assert.equal(hasPermission("MANAGER", "products.archive"), false);
 });
+
+test("les droits clients respectent la hiérarchie des rôles",()=>{
+ for(const role of ["OWNER","ADMIN","MANAGER","STAFF"] as const) assert.equal(hasPermission(role,"customers.read"),true);
+ for(const role of ["OWNER","ADMIN","MANAGER"] as const){assert.equal(hasPermission(role,"customers.create"),true);assert.equal(hasPermission(role,"customers.update"),true);}
+ assert.equal(hasPermission("STAFF","customers.create"),false);
+ assert.equal(hasPermission("STAFF","customers.update"),false);
+ assert.equal(hasPermission("MANAGER","customers.archive"),false);
+ assert.equal(hasPermission("ADMIN","customers.archive"),true);
+});
