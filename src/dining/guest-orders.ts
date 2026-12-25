@@ -140,7 +140,7 @@ export async function submitDiningGuestOrder(token:string,input:{idempotencyKey:
 }
 export async function createDiningServiceRequest(token:string,input:{idempotencyKey:string;type:"WAITER"|"BILL";guestName:string|null}) {
   const visit=await activeVisit(token);
-  if(!/^[\\w-]{16,128}$/.test(input.idempotencyKey)||!["WAITER","BILL"].includes(input.type))throw new DiningGuestError("Demande invalide.");
+  if(!/^[\w-]{16,128}$/.test(input.idempotencyKey)||!["WAITER","BILL"].includes(input.type))throw new DiningGuestError("Demande invalide.");
   const guestName=input.guestName?.trim()||null;if((guestName?.length??0)>80)throw new DiningGuestError("Nom trop long.");
   return prisma.$transaction(async tx=>{
     // Serialize same-commerce requests so concurrent devices cannot create duplicates.
