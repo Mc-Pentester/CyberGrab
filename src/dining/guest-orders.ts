@@ -142,3 +142,21 @@ export async function createDiningServiceRequest(token:string,input:{idempotency
     throw error;
   }
 }
+
+import { hasPermission } from "../auth/permissions";
+import type { DiningActor } from "./dining";
+export async function listDiningServiceRequests(actor:DiningActor) {
+ const m=await prisma.membership.findFirst({where:{id:actor.membershipId,userId:actor.userId,commerceId:actor.commerceId,active:true,user:{disabledAt:null},commerce:{status:"ACTIVE"}},select:{role:true}});
+ if(!m||!hasPermission(m.role,"dining.read"))throw new DiningGuestError("Permission insuffisante.","CONFLICT");
+ const rows=await prisma.diningServiceRequest.findMany({where:{commerceId:actor.commerceId,status:{not:"RESOLVED"}},include:{table:{select:{label:true,area:{select:{name:true}}}}},orderBy:{createdAt:"asc"},take:100});
+ return rows.map(r=>({id:r.id,type:r.type,status:r.status,guestName:r.guestName,createdAt:r.createdAt.toISOString(),tableLabel:r.table.label,areaName:r.table.area.name}));
+}
+export async function updateDiningServiceRequest(actor:DiningActor,id:string,status:"ACKNOWLEDGED"|"RESOLVED") {
+ const m=await prisma.membership.findFirst({where:{id:actor.membershipId,userId:actor.userId,commerceId:actor.commerceId,active:true,user:{disabledAt:null},commerce:{status:"ACTIVE"}},select:{role:true}});
+ if(!m||!hasPermission(m.role,"dining.manage"))throw new DiningGuestError("Permission insuffisante.","CONFLICT");
+ const current=await prisma.diningServiceRequest.findFirst({where:{id,commerceId:actor.commerceId}});
+ if(!current)throw new DiningGuestError("Demande introuvable.","NOT_FOUND");
+ const row=await prisma.diningServiceRequest.update({where:{id},data:{status}});
+ await prisma.auditLog.create({data:{commerceId:actor.commerceId,actorId:actor.userId,action:"dining.service_request."+status.toLowerCase(),entityType:"dining_service_request",entityId:id,metadata:{type:row.type,tableId:row.tableId}}});
+ return {id:row.id,status:row.status};
+}
