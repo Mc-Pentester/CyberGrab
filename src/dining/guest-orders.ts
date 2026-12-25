@@ -166,9 +166,16 @@ export async function listDiningServiceRequests(actor:DiningActor) {
 export async function updateDiningServiceRequest(actor:DiningActor,id:string,status:"ACKNOWLEDGED"|"RESOLVED") {
  const m=await prisma.membership.findFirst({where:{id:actor.membershipId,userId:actor.userId,commerceId:actor.commerceId,active:true,user:{disabledAt:null},commerce:{status:"ACTIVE"}},select:{role:true}});
  if(!m||!hasPermission(m.role,"dining.manage"))throw new DiningGuestError("Permission insuffisante.","CONFLICT");
- const current=await prisma.diningServiceRequest.findFirst({where:{id,commerceId:actor.commerceId}});
- if(!current)throw new DiningGuestError("Demande introuvable.","NOT_FOUND");
- const row=await prisma.diningServiceRequest.update({where:{id},data:{status}});
- await prisma.auditLog.create({data:{commerceId:actor.commerceId,actorId:actor.userId,action:"dining.service_request."+status.toLowerCase(),entityType:"dining_service_request",entityId:id,metadata:{type:row.type,tableId:row.tableId}}});
- return {id:row.id,status:row.status};
+ return prisma.$transaction(async tx=>{
+  const allowed=status==="ACKNOWLEDGED"?["OPEN"]:["OPEN","ACKNOWLEDGED"];
+  const changed=await tx.diningServiceRequest.updateMany({where:{id,commerceId:actor.commerceId,status:{in:allowed}},data:{status}});
+  if(changed.count!==1){
+   const exists=await tx.diningServiceRequest.findFirst({where:{id,commerceId:actor.commerceId},select:{id:true}});
+   if(!exists)throw new DiningGuestError("Demande introuvable.","NOT_FOUND");
+   throw new DiningGuestError("Cette demande a déjà été traitée ou modifiée.","CONFLICT");
+  }
+  const row=await tx.diningServiceRequest.findUniqueOrThrow({where:{id}});
+  await tx.auditLog.create({data:{commerceId:actor.commerceId,actorId:actor.userId,action:"dining.service_request."+status.toLowerCase(),entityType:"dining_service_request",entityId:id,metadata:{type:row.type,tableId:row.tableId}}});
+  return {id:row.id,status:row.status};
+ });
 }
