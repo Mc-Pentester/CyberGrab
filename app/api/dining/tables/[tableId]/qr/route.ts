@@ -9,6 +9,15 @@ const headers = { "Cache-Control": "no-store, max-age=0" };
 
 type Context = { params: Promise<{ tableId: string }> };
 
+function diningQrErrorStatus(code: DiningQrError["code"]): number {
+  switch (code) {
+    case "FORBIDDEN": return 403;
+    case "CONFIGURATION": return 503;
+    case "NOT_FOUND": return 404;
+    case "INVALID": return 400;
+  }
+}
+
 export async function GET(request: Request, context: Context) {
   try {
     const origin = getCanonicalAppOrigin(request);
@@ -18,7 +27,7 @@ export async function GET(request: Request, context: Context) {
     const result = await getDiningTableQr({ userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id }, tableId);
     return NextResponse.json({ ...result, url: origin + "/table/" + encodeURIComponent(result.token) }, { headers });
   } catch (error) {
-    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: error.code === "FORBIDDEN" ? 403 : error.code === "CONFIGURATION" ? 503 : error.code === "CONFIGURATION" ? 503 : error.code === "NOT_FOUND" ? 404 : 400, headers });
+    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: diningQrErrorStatus(error.code), headers });
     return NextResponse.json({ error: "QR code temporairement indisponible." }, { status: 503, headers });
   }
 }
@@ -35,7 +44,7 @@ export async function POST(request: Request, context: Context) {
     const result = await rotateDiningTableQr({ userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id }, tableId);
     return NextResponse.json({ ...result, url: origin + "/table/" + encodeURIComponent(result.token) }, { headers });
   } catch (error) {
-    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400, headers });
+    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: diningQrErrorStatus(error.code), headers });
     return NextResponse.json({ error: "Rotation du QR code impossible." }, { status: 503, headers });
   }
 }
