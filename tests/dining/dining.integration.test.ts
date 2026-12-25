@@ -75,7 +75,7 @@ test("refuse les QR codes altérés et interdit leur gestion au personnel",async
  await applyDiningMutation(actor,"device-qr",mutation("dining-area",areaId,"create",0,{name:"Salle sécurisée"}));
  await applyDiningMutation(actor,"device-qr",mutation("dining-table",tableId,"create",0,{areaId,label:"QR-SEC",capacity:2}));
  const issued=await getDiningTableQr(actor,tableId);
- const last=issued.token.slice(-1);const tampered=issued.token.slice(0,-1)+(last==="A"?"B":"A");
+ const [body,signature]=issued.token.split(".");assert.ok(body);assert.ok(signature);const tampered=body+"."+(signature[0]==="A"?"B":"A")+signature.slice(1);
  await assert.rejects(resolveDiningTableQr(tampered),(e:unknown)=>e instanceof DiningQrError&&e.code==="INVALID");
  const staff=await prisma.user.create({data:{email:randomUUID()+"@dining.test",displayName:"Personnel QR",passwordHash:"unused"}});
  userIds.push(staff.id);
