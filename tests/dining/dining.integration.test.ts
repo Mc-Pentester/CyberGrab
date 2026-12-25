@@ -116,6 +116,7 @@ test("permet aux clients de commander via QR, d'ajouter des articles et d'appele
  const requests=await listDiningServiceRequests(actor);assert.equal(requests.length,2);assert.ok(requests.every(r=>r.tableLabel==="G-1"));
  await updateDiningServiceRequest(actor,call.id,"ACKNOWLEDGED");
  await updateDiningServiceRequest(actor,call.id,"RESOLVED");
+ await assert.rejects(updateDiningServiceRequest(actor,call.id,"ACKNOWLEDGED"),(e:unknown)=>e instanceof DiningGuestError&&e.code==="CONFLICT");
  await updateDiningServiceRequest(actor,concurrentBills[0]!.id,"RESOLVED");
  assert.equal((await listDiningServiceRequests(actor)).length,0);
  await prisma.order.updateMany({where:{id:(created as {orderId:string}).orderId,commerceId:actor.commerceId},data:{status:"COMPLETED"}});
