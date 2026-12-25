@@ -146,7 +146,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       await authorize(tx, actor, "orders.update");
-      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true } });
+      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
