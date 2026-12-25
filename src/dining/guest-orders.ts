@@ -48,7 +48,7 @@ export async function openDiningVisit(qrToken:string) {
   const table=await resolveDiningTableQrContext(qrToken);
   const visit=await prisma.$transaction(async tx=>{
     await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE',table.commerceId);
-    const current=await tx.diningTable.findFirst({where:{id:table.tableId,commerceId:table.commerceId,deletedAt:null,qrVersion:(await tx.diningTable.findUniqueOrThrow({where:{id:table.tableId},select:{qrVersion:true}})).qrVersion,
+    const current=await tx.diningTable.findFirst({where:{id:table.tableId,commerceId:table.commerceId,deletedAt:null,qrVersion:table.qrVersion,
       area:{deletedAt:null,isActive:true},commerce:{status:"ACTIVE"}}});
     if(!current) throw new DiningGuestError("QR code ou table indisponible.","NOT_FOUND");
     const open=await tx.diningVisit.findFirst({where:{commerceId:table.commerceId,tableId:table.tableId,status:"OPEN"}});
