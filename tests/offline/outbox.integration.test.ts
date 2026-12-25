@@ -194,4 +194,70 @@ describe("Outbox IndexedDB — intégration", () => {
     "Produit persistant");
     assert.equal((await listOutboxJobs(reopened)).length, 1);
   });
+  it("synchronise une salle créée puis modifiée plusieurs fois hors ligne sans conflit de version", async () => {
+    const { db, commerceId } = await createDatabase();
+    const entityId = "dining-area-offline-1";
+
+    const created = await enqueueLocalMutation(db, commerceId, {
+      entity: "dining-area",
+      entityId,
+      operation: "create",
+      payload: { name: "Terrasse" },
+      baseVersion: 0,
+    });
+    const firstUpdate = await enqueueLocalMutation(db, commerceId, {
+      entity: "dining-area",
+      entityId,
+      operation: "update",
+      payload: { name: "Terrasse couverte" },
+      baseVersion: 0,
+      expectedLocalVersion: 1,
+    });
+    const secondUpdate = await enqueueLocalMutation(db, commerceId, {
+      entity: "dining-area",
+      entityId,
+      operation: "update",
+      payload: { name: "Terrasse principale" },
+      baseVersion: 0,
+      expectedLocalVersion: 2,
+    });
+
+    assert.deepEqual(
+      [created.baseVersion, firstUpdate.baseVersion, secondUpdate.baseVersion],
+      [0, 0, 0],
+      "les mutations en attente doivent conserver la baseVersion initiale",
+    );
+
+    const syncStart = Date.now();
+    const createClaim = await claimNextOutboxJob(db, syncStart, 10_000);
+    assert.equal(createClaim?.id, created.id);
+    assert.equal(createClaim?.operation, "create");
+    await acknowledgeOutboxJob(db, createClaim!.id, createClaim!.leaseToken!, 1, syncStart + 1);
+
+    let remaining = await listOutboxJobs(db);
+    assert.equal(remaining.length, 2);
+    assert.deepEqual(remaining.map((job) => job.baseVersion), [1, 1]);
+
+    const firstUpdateClaim = await claimNextOutboxJob(db, syncStart + 2, 10_000);
+    assert.equal(firstUpdateClaim?.id, firstUpdate.id);
+    assert.equal(firstUpdateClaim?.baseVersion, 1);
+    await acknowledgeOutboxJob(db, firstUpdateClaim!.id, firstUpdateClaim!.leaseToken!, 2, syncStart + 3);
+
+    remaining = await listOutboxJobs(db);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].id, secondUpdate.id);
+    assert.equal(remaining[0].baseVersion, 2);
+
+    const secondUpdateClaim = await claimNextOutboxJob(db, syncStart + 4, 10_000);
+    assert.equal(secondUpdateClaim?.id, secondUpdate.id);
+    assert.equal(secondUpdateClaim?.baseVersion, 2);
+    await acknowledgeOutboxJob(db, secondUpdateClaim!.id, secondUpdateClaim!.leaseToken!, 3, syncStart + 5);
+
+    assert.deepEqual(await listOutboxJobs(db), []);
+    const finalRecord = await getLocalRecord(db, "dining-area", entityId);
+    assert.equal(finalRecord?.serverVersion, 3);
+    assert.equal(finalRecord?.version, 3);
+    assert.equal(finalRecord?.dirty, false);
+    assert.deepEqual(finalRecord?.data, { name: "Terrasse principale" });
+  });
 });

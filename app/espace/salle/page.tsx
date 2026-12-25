@@ -1,0 +1,8 @@
+import Link from "next/link";
+import {redirect} from "next/navigation";
+import {getCurrentSession} from "@/src/auth/current-session";
+import {hasPermission} from "@/src/auth/permissions";
+import {DiningManagement} from "@/app/components/dining-management";
+export const runtime="nodejs";export const dynamic="force-dynamic";
+export const metadata={title:"Salles et tables — CyberGrab",description:"Organisation des salles, terrasses et tables du restaurant."};
+export default async function DiningPage(){const s=await getCurrentSession();if(!s)redirect("/connexion");if(!hasPermission(s.membership.role,"dining.read"))redirect("/espace");return <main className="workspace-page"><header className="workspace-header"><Link className="brand" href="/espace">Cyber<span>Grab</span></Link><nav className="workspace-header__actions"><Link className="button button--secondary" href="/espace">Accueil</Link><Link className="button button--secondary" href="/espace/commandes">Commandes</Link></nav></header><section className="workspace-card workspace-card--intro"><p className="eyebrow">Restaurant · Étape 1</p><h1>Gestion des salles et des tables</h1><p className="workspace-card__welcome">Organisez votre salle, votre terrasse et vos tables. Les QR codes et les commandes sur place seront ajoutés aux étapes suivantes.</p></section><DiningManagement commerceId={s.commerce.id} canManage={hasPermission(s.membership.role,"dining.manage")}/></main>;}

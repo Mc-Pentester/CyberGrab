@@ -89,6 +89,9 @@ jobs:
       - name: Tester le cycle des commandes et la synchronisation multi-appareils
         run: npm run test:orders
 
+      - name: Tester les salles et tables du restaurant
+        run: npm run test:dining
+
       - name: Vérifier ESLint
         run: npm run lint
 

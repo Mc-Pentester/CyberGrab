@@ -12,7 +12,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts tests/offline/product-cache.integration.test.ts tests/offline/order-cache.integration.test.ts",
+    "test:offline": "tsx --test tests/offline/outbox.integration.test.ts tests/offline/product-cache.integration.test.ts tests/offline/order-cache.integration.test.ts tests/offline/dining-cache.integration.test.ts",
     "test:offline:browser": "node --test tests/offline/browser-multitab.test.mjs",
     "test:sync:protocol": "tsx --test tests/sync/protocol.test.ts",
     "test:auth": "node --conditions=react-server --import tsx --test tests/auth/security.test.ts tests/auth/rate-limit.integration.test.ts tests/auth/request-security.test.ts tests/auth/session.integration.test.ts tests/auth/permissions.test.ts tests/auth/inventory-permissions.test.ts tests/auth/user-management.integration.test.ts tests/auth/audit-log.integration.test.ts",
@@ -25,7 +25,8 @@
     "postinstall": "prisma generate",
     "db:migrate:deploy": "prisma migrate deploy",
     "test:customers": "node --conditions=react-server --import tsx --test tests/customers/customers.integration.test.ts",
-    "test:orders": "node --conditions=react-server --import tsx --test tests/orders/orders.integration.test.ts"
+    "test:orders": "node --conditions=react-server --import tsx --test tests/orders/orders.integration.test.ts",
+    "test:dining": "node --conditions=react-server --import tsx --test tests/dining/dining.integration.test.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

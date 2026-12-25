@@ -63,3 +63,9 @@ test("les droits clients respectent la hiérarchie des rôles",()=>{
  assert.equal(hasPermission("MANAGER","customers.archive"),false);
  assert.equal(hasPermission("ADMIN","customers.archive"),true);
 });
+
+test("la gestion des salles est réservée aux rôles de gestion et la lecture est accessible au personnel",()=>{
+ for(const role of ["OWNER","ADMIN","MANAGER"] as const){assert.equal(hasPermission(role,"dining.read"),true);assert.equal(hasPermission(role,"dining.manage"),true);}
+ assert.equal(hasPermission("STAFF","dining.read"),true);
+ assert.equal(hasPermission("STAFF","dining.manage"),false);
+});

@@ -1,0 +1,5 @@
+import {NextResponse} from "next/server";
+import {getCurrentSession} from "@/src/auth/current-session";
+import {pullDiningChanges,DiningError} from "@/src/dining/dining";
+export const runtime="nodejs";export const dynamic="force-dynamic";const headers={"Cache-Control":"no-store, max-age=0"};
+export async function GET(request:Request){try{const session=await getCurrentSession();if(!session)return NextResponse.json({error:"Authentification requise."},{status:401,headers});const url=new URL(request.url);const raw=url.searchParams.get("limit")??"100";if(!/^\d{1,3}$/.test(raw))return NextResponse.json({error:"Limite invalide."},{status:400,headers});const data=await pullDiningChanges({userId:session.user.id,commerceId:session.commerce.id,membershipId:session.membership.id},url.searchParams.get("cursor"),Number(raw));return NextResponse.json(data,{headers});}catch(e){if(e instanceof DiningError)return NextResponse.json({error:e.message},{status:e.code==="FORBIDDEN"?403:e.code==="CONFIGURATION"?503:400,headers});return NextResponse.json({error:"Synchronisation des salles et tables indisponible."},{status:503,headers});}}

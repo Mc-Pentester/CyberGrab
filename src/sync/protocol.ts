@@ -78,6 +78,8 @@ const ENTITIES = new Set<OfflineEntity>([
   "inventory-adjustment",
   "order",
   "service-request",
+  "dining-area",
+  "dining-table",
 ]);
 const OPERATIONS = new Set<MutationOperation>(["create", "update", "delete"]);
 
