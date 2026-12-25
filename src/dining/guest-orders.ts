@@ -154,7 +154,7 @@ export async function createDiningServiceRequest(token:string,input:{idempotency
     const request=await tx.diningServiceRequest.create({data:{id:randomUUID(),commerceId:visit.commerceId,tableId:visit.tableId,diningVisitId:visit.id,
       type:input.type,guestName,idempotencyKey:input.idempotencyKey}});
     return {id:request.id,status:request.status};
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  },{isolationLevel:Prisma.TransactionIsolationLevel.ReadCommitted});
 }
 
 export async function listDiningServiceRequests(actor:DiningActor) {
