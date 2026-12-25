@@ -132,6 +132,8 @@ export async function createDiningServiceRequest(token:string,input:{idempotency
   const guestName=input.guestName?.trim()||null;if((guestName?.length??0)>80)throw new DiningGuestError("Nom trop long.");
   const prior=await prisma.diningServiceRequest.findUnique({where:{commerceId_idempotencyKey:{commerceId:visit.commerceId,idempotencyKey:input.idempotencyKey}}});
   if(prior){if(prior.type!==input.type||prior.diningVisitId!==visit.id)throw new DiningGuestError("Clé de demande déjà utilisée.","CONFLICT");return {id:prior.id,status:prior.status};}
+  const active=await prisma.diningServiceRequest.findFirst({where:{commerceId:visit.commerceId,diningVisitId:visit.id,type:input.type,status:{in:["OPEN","ACKNOWLEDGED"]}}});
+  if(active)return {id:active.id,status:active.status};
   try{
     const request=await prisma.diningServiceRequest.create({data:{id:randomUUID(),commerceId:visit.commerceId,tableId:visit.tableId,diningVisitId:visit.id,
       type:input.type,guestName,idempotencyKey:input.idempotencyKey}});
