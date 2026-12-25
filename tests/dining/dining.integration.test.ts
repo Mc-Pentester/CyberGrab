@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import test,{after} from "node:test";
 import {applyDiningMutation,listDining,pullDiningChanges,DiningError} from "../../src/dining/dining";
+import {getDiningTableQr,rotateDiningTableQr,resolveDiningTableQr,DiningQrError} from "../../src/dining/table-qr";
 import type {JsonValue} from "../../src/offline/types";
 import {prisma} from "../../src/server/prisma";
 process.env.SYNC_CURSOR_SECRET="dining-integration-test-secret-at-least-32-bytes";
@@ -54,4 +55,29 @@ test("modifie la capacité et l'état d'une table puis synchronise sa nouvelle v
  assert.ok(table);assert.equal(table.capacity,6);assert.equal(table.status,"RESERVED");assert.equal(table.version,2);
  const pull=await pullDiningChanges(actor,null,20);const change=pull.changes.find(c=>c.entity==="dining-table"&&c.entityId===tableId&&c.serverVersion===2);
  assert.ok(change);assert.equal((change.data as Record<string,unknown>).capacity,6);assert.equal((change.data as Record<string,unknown>).status,"RESERVED");
+});
+
+test("génère un QR stable par table et révoque immédiatement l'ancien code",async()=>{
+ const{actor}=await setup();const areaId=randomUUID(),tableId=randomUUID();
+ await applyDiningMutation(actor,"device-qr",mutation("dining-area",areaId,"create",0,{name:"Salle QR"}));
+ await applyDiningMutation(actor,"device-qr",mutation("dining-table",tableId,"create",0,{areaId,label:"QR-1",capacity:4}));
+ const first=await getDiningTableQr(actor,tableId);
+ assert.equal((await getDiningTableQr(actor,tableId)).token,first.token);
+ assert.deepEqual(await resolveDiningTableQr(first.token),{commerceName:(await prisma.commerce.findUniqueOrThrow({where:{id:actor.commerceId}})).name,areaName:"Salle QR",tableLabel:"QR-1"});
+ const rotated=await rotateDiningTableQr(actor,tableId);
+ assert.notEqual(rotated.token,first.token);
+ await assert.rejects(resolveDiningTableQr(first.token),(e:unknown)=>e instanceof DiningQrError&&e.code==="NOT_FOUND");
+ assert.deepEqual(await resolveDiningTableQr(rotated.token),{commerceName:(await prisma.commerce.findUniqueOrThrow({where:{id:actor.commerceId}})).name,areaName:"Salle QR",tableLabel:"QR-1"});
+});
+test("refuse les QR codes altérés et interdit leur gestion au personnel",async()=>{
+ const{actor}=await setup();const areaId=randomUUID(),tableId=randomUUID();
+ await applyDiningMutation(actor,"device-qr",mutation("dining-area",areaId,"create",0,{name:"Salle sécurisée"}));
+ await applyDiningMutation(actor,"device-qr",mutation("dining-table",tableId,"create",0,{areaId,label:"QR-SEC",capacity:2}));
+ const issued=await getDiningTableQr(actor,tableId);
+ const last=issued.token.slice(-1);const tampered=issued.token.slice(0,-1)+(last==="A"?"B":"A");
+ await assert.rejects(resolveDiningTableQr(tampered),(e:unknown)=>e instanceof DiningQrError&&e.code==="INVALID");
+ const staff=await prisma.user.create({data:{email:randomUUID()+"@dining.test",displayName:"Personnel QR",passwordHash:"unused"}});
+ userIds.push(staff.id);
+ const membership=await prisma.membership.create({data:{commerceId:actor.commerceId,userId:staff.id,role:"STAFF"}});
+ await assert.rejects(getDiningTableQr({userId:staff.id,commerceId:actor.commerceId,membershipId:membership.id},tableId),(e:unknown)=>e instanceof DiningQrError&&e.code==="FORBIDDEN");
 });
