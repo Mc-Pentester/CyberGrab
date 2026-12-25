@@ -43,3 +43,15 @@ test("détecte les versions obsolètes et empêche l'archivage d'une salle conte
 test("le personnel peut lire mais ne peut pas modifier les salles et tables",async()=>{
  const{actor}=await setup("STAFF");await assert.rejects(applyDiningMutation(actor,"device-1",mutation("dining-area",randomUUID(),"create",0,{name:"Interdite"})),(e:unknown)=>e instanceof DiningError&&e.code==="FORBIDDEN");
 });
+
+test("modifie la capacité et l'état d'une table puis synchronise sa nouvelle version",async()=>{
+ const{actor}=await setup();const areaId=randomUUID(),tableId=randomUUID();
+ await applyDiningMutation(actor,"device-edit",mutation("dining-area",areaId,"create",0,{name:"Salle de test"}));
+ await applyDiningMutation(actor,"device-edit",mutation("dining-table",tableId,"create",0,{areaId,label:"T-EDIT",capacity:2}));
+ const update=await applyDiningMutation(actor,"device-edit",mutation("dining-table",tableId,"update",1,{areaId,label:"T-EDIT",capacity:6,status:"RESERVED",sortOrder:0}));
+ assert.equal(update.status,"applied");assert.equal(update.serverVersion,2);
+ const areas=await listDining(actor);const table=areas.flatMap(a=>a.tables).find(t=>t.id===tableId);
+ assert.ok(table);assert.equal(table.capacity,6);assert.equal(table.status,"RESERVED");assert.equal(table.version,2);
+ const pull=await pullDiningChanges(actor,null,20);const change=pull.changes.find(c=>c.entity==="dining-table"&&c.entityId===tableId&&c.serverVersion===2);
+ assert.ok(change);assert.equal((change.data as Record<string,unknown>).capacity,6);assert.equal((change.data as Record<string,unknown>).status,"RESERVED");
+});
