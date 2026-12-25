@@ -54,7 +54,16 @@ export async function openDiningVisit(qrToken:string) {
       area:{deletedAt:null,isActive:true},commerce:{status:"ACTIVE"}}});
     if(!current) throw new DiningGuestError("QR code ou table indisponible.","NOT_FOUND");
     const open=await tx.diningVisit.findFirst({where:{commerceId:table.commerceId,tableId:table.tableId,status:"OPEN"}});
-    if(open) return open;
+    if(open) {
+      const [orderCount,activeOrderCount,activeRequestCount]=await Promise.all([
+        tx.order.count({where:{commerceId:table.commerceId,diningVisitId:open.id,deletedAt:null}}),
+        tx.order.count({where:{commerceId:table.commerceId,diningVisitId:open.id,deletedAt:null,status:{notIn:["COMPLETED","CANCELLED"]}}}),
+        tx.diningServiceRequest.count({where:{commerceId:table.commerceId,diningVisitId:open.id,status:{in:["OPEN","ACKNOWLEDGED"]}}})
+      ]);
+      // Keep empty visits reusable; close only after all orders and service requests finish.
+      if(orderCount===0 || activeOrderCount>0 || activeRequestCount>0) return open;
+      await tx.diningVisit.update({where:{id:open.id},data:{status:"CLOSED",closedAt:new Date()}});
+    }
     return tx.diningVisit.create({data:{id:randomUUID(),commerceId:table.commerceId,tableId:table.tableId}});
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   return {visitToken:issueVisitToken({commerceId:visit.commerceId,tableId:visit.tableId,visitId:visit.id}),
@@ -109,6 +118,7 @@ export async function submitDiningGuestOrder(token:string,input:{idempotencyKey:
     if(input.orderId){
       const existing=await tx.order.findFirst({where:{id:input.orderId,commerceId:visit.commerceId,diningVisitId:visit.id,deletedAt:null,status:{in:["DRAFT","CONFIRMED"]}}});
       if(!existing)throw new DiningGuestError("Cette commande ne peut plus recevoir d’articles.","CONFLICT");
+      if(existing.currencyCode!==[...currencies][0])throw new DiningGuestError("La devise des nouveaux articles doit correspondre à celle de la commande.","CONFLICT");
       await tx.orderLine.createMany({data:rows.map(l=>({...l,orderId:existing.id}))});
       order=await tx.order.update({where:{id:existing.id},data:{subtotal:{increment:added},total:{increment:added},version:{increment:1}},include:{lines:true}});
     } else {
@@ -130,21 +140,21 @@ export async function submitDiningGuestOrder(token:string,input:{idempotencyKey:
 }
 export async function createDiningServiceRequest(token:string,input:{idempotencyKey:string;type:"WAITER"|"BILL";guestName:string|null}) {
   const visit=await activeVisit(token);
-  if(!/^[\w-]{16,128}$/.test(input.idempotencyKey)||!["WAITER","BILL"].includes(input.type))throw new DiningGuestError("Demande invalide.");
+  if(!/^[\\w-]{16,128}$/.test(input.idempotencyKey)||!["WAITER","BILL"].includes(input.type))throw new DiningGuestError("Demande invalide.");
   const guestName=input.guestName?.trim()||null;if((guestName?.length??0)>80)throw new DiningGuestError("Nom trop long.");
-  const prior=await prisma.diningServiceRequest.findUnique({where:{commerceId_idempotencyKey:{commerceId:visit.commerceId,idempotencyKey:input.idempotencyKey}}});
-  if(prior){if(prior.type!==input.type||prior.diningVisitId!==visit.id)throw new DiningGuestError("Clé de demande déjà utilisée.","CONFLICT");return {id:prior.id,status:prior.status};}
-  const active=await prisma.diningServiceRequest.findFirst({where:{commerceId:visit.commerceId,diningVisitId:visit.id,type:input.type,status:{in:["OPEN","ACKNOWLEDGED"]}}});
-  if(active)return {id:active.id,status:active.status};
-  try{
-    const request=await prisma.diningServiceRequest.create({data:{id:randomUUID(),commerceId:visit.commerceId,tableId:visit.tableId,diningVisitId:visit.id,
+  return prisma.$transaction(async tx=>{
+    // Serialize same-commerce requests so concurrent devices cannot create duplicates.
+    await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE',visit.commerceId);
+    const currentVisit=await tx.diningVisit.findFirst({where:{id:visit.id,commerceId:visit.commerceId,status:"OPEN"}});
+    if(!currentVisit)throw new DiningGuestError("La session de table est terminée.","CLOSED");
+    const prior=await tx.diningServiceRequest.findUnique({where:{commerceId_idempotencyKey:{commerceId:visit.commerceId,idempotencyKey:input.idempotencyKey}}});
+    if(prior){if(prior.type!==input.type||prior.diningVisitId!==visit.id)throw new DiningGuestError("Clé de demande déjà utilisée.","CONFLICT");return {id:prior.id,status:prior.status};}
+    const active=await tx.diningServiceRequest.findFirst({where:{commerceId:visit.commerceId,diningVisitId:visit.id,type:input.type,status:{in:["OPEN","ACKNOWLEDGED"]}}});
+    if(active)return {id:active.id,status:active.status};
+    const request=await tx.diningServiceRequest.create({data:{id:randomUUID(),commerceId:visit.commerceId,tableId:visit.tableId,diningVisitId:visit.id,
       type:input.type,guestName,idempotencyKey:input.idempotencyKey}});
     return {id:request.id,status:request.status};
-  }catch(error){
-    const duplicate=await prisma.diningServiceRequest.findUnique({where:{commerceId_idempotencyKey:{commerceId:visit.commerceId,idempotencyKey:input.idempotencyKey}}});
-    if(duplicate&&duplicate.type===input.type&&duplicate.diningVisitId===visit.id)return {id:duplicate.id,status:duplicate.status};
-    throw error;
-  }
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
 
 export async function listDiningServiceRequests(actor:DiningActor) {
