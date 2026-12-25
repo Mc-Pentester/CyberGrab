@@ -119,7 +119,7 @@ export async function submitDiningGuestOrder(token:string,input:{idempotencyKey:
       order=await tx.order.findUniqueOrThrow({where:{id:created.id},include:{lines:true}});
     }
     const snapshot={id:order.id,orderNumber:order.orderNumber,status:order.status,guestName:order.guestName,total:order.total.toFixed(2),currencyCode:order.currencyCode,
-      version:order.version,tableId:order.tableId,diningVisitId:order.diningVisitId,lines:order.lines.map(l=>({id:l.id,productId:l.productId,productName:l.productName,quantity:l.quantity.toFixed(3),note:l.note,unitPrice:l.unitPrice.toFixed(2),lineTotal:l.lineTotal.toFixed(2)}))};
+      version:order.version,tableId:order.tableId,diningVisitId:order.diningVisitId,tableLabel:visit.table.label,areaName:visit.table.area.name,lines:order.lines.map(l=>({id:l.id,productId:l.productId,productName:l.productName,quantity:l.quantity.toFixed(3),note:l.note,unitPrice:l.unitPrice.toFixed(2),lineTotal:l.lineTotal.toFixed(2)}))};
     await tx.orderChange.create({data:{commerceId:visit.commerceId,orderId:order.id,serverVersion:order.version,data:snapshot}});
     const response={orderId:order.id,orderNumber:order.orderNumber,total:order.total.toFixed(2),currencyCode:order.currencyCode,status:order.status,version:order.version};
     await tx.diningGuestMutation.create({data:{commerceId:visit.commerceId,idempotencyKey:input.idempotencyKey,payloadHash:hash,response}});
