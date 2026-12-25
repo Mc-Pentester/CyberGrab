@@ -18,7 +18,7 @@ export async function GET(request: Request, context: Context) {
     const result = await getDiningTableQr({ userId: session.user.id, commerceId: session.commerce.id, membershipId: session.membership.id }, tableId);
     return NextResponse.json({ ...result, url: origin + "/table/" + encodeURIComponent(result.token) }, { headers });
   } catch (error) {
-    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400, headers });
+    if (error instanceof DiningQrError) return NextResponse.json({ error: error.message }, { status: error.code === "FORBIDDEN" ? 403 : error.code === "CONFIGURATION" ? 503 : error.code === "CONFIGURATION" ? 503 : error.code === "NOT_FOUND" ? 404 : 400, headers });
     return NextResponse.json({ error: "QR code temporairement indisponible." }, { status: 503, headers });
   }
 }
