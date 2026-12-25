@@ -10,4 +10,3 @@ if(validateSameOriginMutation(request,origin))return NextResponse.json({error:"R
 try{const s=await getCurrentSession();if(!s)return NextResponse.json({error:"Authentification requise."},{status:401,headers:noStore});const b=await readJsonObject(request,8192);if(typeof b.id!=="string"||(b.status!=="ACKNOWLEDGED"&&b.status!=="RESOLVED"))return NextResponse.json({error:"Modification invalide."},{status:400,headers:noStore});
 const result=await updateDiningServiceRequest({userId:s.user.id,commerceId:s.commerce.id,membershipId:s.membership.id},b.id,b.status);return NextResponse.json(result,{headers:noStore});}
 catch(e){if(e instanceof DiningGuestError)return NextResponse.json({error:e.message},{status:e.code==="NOT_FOUND"?404:e.code==="CONFLICT"?403:400,headers:noStore});return NextResponse.json({error:"Modification impossible."},{status:503,headers:noStore});}}
-}

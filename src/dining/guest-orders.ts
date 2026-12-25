@@ -3,7 +3,9 @@ import "server-only";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../server/prisma";
-import { resolveDiningTableQrContext, DiningQrError } from "./table-qr";
+import { hasPermission } from "../auth/permissions";
+import type { DiningActor } from "./dining";
+import { resolveDiningTableQrContext } from "./table-qr";
 
 export class DiningGuestError extends Error {
   constructor(message: string, public readonly code: "INVALID"|"NOT_FOUND"|"CONFLICT"|"CONFIGURATION"|"CLOSED" = "INVALID") {
@@ -145,8 +147,6 @@ export async function createDiningServiceRequest(token:string,input:{idempotency
   }
 }
 
-import { hasPermission } from "../auth/permissions";
-import type { DiningActor } from "./dining";
 export async function listDiningServiceRequests(actor:DiningActor) {
  const m=await prisma.membership.findFirst({where:{id:actor.membershipId,userId:actor.userId,commerceId:actor.commerceId,active:true,user:{disabledAt:null},commerce:{status:"ACTIVE"}},select:{role:true}});
  if(!m||!hasPermission(m.role,"dining.read"))throw new DiningGuestError("Permission insuffisante.","CONFLICT");

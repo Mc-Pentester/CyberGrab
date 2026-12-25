@@ -1,16 +1,16 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useCallback,useEffect,useState} from "react";
 type Product={id:string;name:string;description:string|null;category:string|null;price:string;currencyCode:string;unit:string};
 type Order={id:string;orderNumber:string;guestName:string|null;status:string;total:string;currencyCode:string;lines:Array<{id:string;productName:string;quantity:string;note:string|null}>};
 type MenuData={table:{commerceName:string;areaName:string;tableLabel:string};products:Product[];orders:Order[]};
 type CartLine={productId:string;quantity:string;note:string};
 export function PublicTableOrdering({qrToken,initial}:{qrToken:string;initial:{commerceName:string;areaName:string;tableLabel:string}}){
  const [visitToken,setVisitToken]=useState(""),[data,setData]=useState<MenuData|null>(null),[cart,setCart]=useState<CartLine[]>([]),[guestName,setGuestName]=useState(""),[note,setNote]=useState(""),[appendTo,setAppendTo]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
- async function load(){setLoading(true);setError("");try{if(!navigator.onLine)throw new Error("La connexion est nécessaire pour ouvrir le menu et envoyer une commande.");
+ const load=useCallback(async()=>{setLoading(true);setError("");try{if(!navigator.onLine)throw new Error("La connexion est nécessaire pour ouvrir le menu et envoyer une commande.");
  const session=await fetch("/api/public/dining-table/"+encodeURIComponent(qrToken)+"/session",{method:"POST",credentials:"same-origin",cache:"no-store"});const opened=await session.json() as {visitToken?:string;error?:string};if(!session.ok||!opened.visitToken)throw new Error(opened.error??"Session de table indisponible.");setVisitToken(opened.visitToken);
  const response=await fetch("/api/public/dining-visits/"+encodeURIComponent(opened.visitToken),{cache:"no-store"});const menu=await response.json() as MenuData&{error?:string};if(!response.ok)throw new Error(menu.error??"Menu indisponible.");setData(menu);
- }catch(e){setError(e instanceof Error?e.message:"Chargement impossible.");}finally{setLoading(false);}}
- useEffect(()=>{void load();},[qrToken]);
+ }catch(e){setError(e instanceof Error?e.message:"Chargement impossible.");}finally{setLoading(false);}},[qrToken]);
+ useEffect(()=>{void load();},[load]);
  function add(productId:string){setCart(old=>{const existing=old.find(x=>x.productId===productId&&!x.note);if(existing)return old.map(x=>x===existing?{...x,quantity:String(Number(x.quantity)+1)}:x);return [...old,{productId,quantity:"1",note:""}];});}
  async function submit(){if(!visitToken||!cart.length||busy)return;if(!navigator.onLine){setError("Vous êtes hors ligne. Reconnectez-vous pour envoyer la commande.");return;}setBusy(true);setError("");setMessage("");
  try{const response=await fetch("/api/public/dining-visits/"+encodeURIComponent(visitToken)+"/orders",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({idempotencyKey:crypto.randomUUID(),guestName:guestName||null,note:note||null,orderId:appendTo||null,lines:cart.map(x=>({productId:x.productId,quantity:x.quantity,note:x.note||null}))})});const result=await response.json() as {error?:string;orderNumber?:string};if(!response.ok)throw new Error(result.error??"Envoi refusé.");setCart([]);setNote("");setAppendTo("");setMessage("Commande "+(result.orderNumber??"mise à jour")+" enregistrée.");await load();}catch(e){setError(e instanceof Error?e.message:"Envoi impossible.");}finally{setBusy(false);}}
