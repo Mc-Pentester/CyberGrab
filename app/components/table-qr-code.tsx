@@ -1,11 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import qrcode from "qrcode-generator";
+import * as qrcodeModule from "qrcode-generator";
+
+type QrMatrix = {
+  addData(value: string): void;
+  make(): void;
+  getModuleCount(): number;
+  isDark(row: number, column: number): boolean;
+};
+type QrFactory = (typeNumber: 0, errorCorrectionLevel: "M") => QrMatrix;
 
 export function TableQrCode({ value, label }: { value: string; label: string }) {
-  const svg = useMemo(() => {
-    const qr = qrcode(0, "M");
+  const path = useMemo(() => {
+    const createQr = (qrcodeModule as unknown as { qrcode: QrFactory }).qrcode;
+    const qr = createQr(0, "M");
     qr.addData(value);
     qr.make();
     const count = qr.getModuleCount();
@@ -15,9 +24,16 @@ export function TableQrCode({ value, label }: { value: string; label: string }) 
         if (qr.isDark(row, column)) modules.push(`M${column + 4} ${row + 4}h1v1h-1z`);
       }
     }
-    const size = count + 8;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label.replace(/[&<>"']/g, "")}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${modules.join("")}" fill="#111"/></svg>`;
-  }, [value, label]);
+    return { path: modules.join(""), size: count + 8 };
+  }, [value]);
 
-  return <div className="table-qr-code" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return (
+    <div className="table-qr-code">
+      <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox={`0 0 ${path.size} ${path.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
+        <title>{label}</title>
+        <rect width={path.size} height={path.size} fill="#fff" />
+        <path d={path.path} fill="#111" />
+      </svg>
+    </div>
+  );
 }
