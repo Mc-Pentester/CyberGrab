@@ -29,7 +29,7 @@ export function TableQrCode({ value, label }: { value: string; label: string }) 
 
   return (
     <div className="table-qr-code">
-      <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox={`0 0 ${path.size} ${path.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
+      <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" style={{ display: "block", width: "min(100%, 320px)", height: "auto", margin: "0 auto" }} viewBox={`0 0 ${path.size} ${path.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
         <title>{label}</title>
         <rect width={path.size} height={path.size} fill="#fff" />
         <path d={path.path} fill="#111" />
