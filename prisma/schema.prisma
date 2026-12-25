@@ -473,9 +473,6 @@ model DiningArea {
   deletedAt   DateTime? @map("deleted_at")
   commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   tables      DiningTable[]
-  visits      DiningVisit[]
-  orders      Order[]
-  serviceRequests DiningServiceRequest[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, name])
