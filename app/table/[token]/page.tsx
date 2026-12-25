@@ -10,7 +10,7 @@ export default async function PublicDiningTablePage({ params }: { params: Promis
   const { token } = await params;
   let table: Awaited<ReturnType<typeof resolveDiningTableQr>>;
   try { table = await resolveDiningTableQr(token); }
-  catch (error) { if (error instanceof DiningQrError) notFound(); throw error; }
+  catch (error) { if (error instanceof DiningQrError && error.code !== "CONFIGURATION") notFound(); throw error; }
   return (
     <main className="workspace-page">
       <section className="workspace-card workspace-card--intro" aria-labelledby="table-title">
