@@ -167,7 +167,7 @@ export async function updateDiningServiceRequest(actor:DiningActor,id:string,sta
  const m=await prisma.membership.findFirst({where:{id:actor.membershipId,userId:actor.userId,commerceId:actor.commerceId,active:true,user:{disabledAt:null},commerce:{status:"ACTIVE"}},select:{role:true}});
  if(!m||!hasPermission(m.role,"dining.manage"))throw new DiningGuestError("Permission insuffisante.","CONFLICT");
  return prisma.$transaction(async tx=>{
-  const allowed=status==="ACKNOWLEDGED"?["OPEN"]:["OPEN","ACKNOWLEDGED"];
+  const allowed:("OPEN"|"ACKNOWLEDGED")[]=status==="ACKNOWLEDGED"?["OPEN"]:["OPEN","ACKNOWLEDGED"];
   const changed=await tx.diningServiceRequest.updateMany({where:{id,commerceId:actor.commerceId,status:{in:allowed}},data:{status}});
   if(changed.count!==1){
    const exists=await tx.diningServiceRequest.findFirst({where:{id,commerceId:actor.commerceId},select:{id:true}});
