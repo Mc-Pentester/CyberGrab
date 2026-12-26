@@ -4,6 +4,7 @@ import {randomUUID} from "node:crypto";
 import test,{after} from "node:test";
 import {applyDiningMutation,listDining,pullDiningChanges,DiningError} from "../../src/dining/dining";
 import {getDiningTableQr,rotateDiningTableQr,resolveDiningTableQr,DiningQrError} from "../../src/dining/table-qr";
+import {openDiningVisit,getDiningGuestMenu,submitDiningGuestOrder,createDiningServiceRequest,listDiningServiceRequests,updateDiningServiceRequest,DiningGuestError} from "../../src/dining/guest-orders";
 import type {JsonValue} from "../../src/offline/types";
 import {prisma} from "../../src/server/prisma";
 process.env.SYNC_CURSOR_SECRET="dining-integration-test-secret-at-least-32-bytes";
@@ -74,10 +75,52 @@ test("refuse les QR codes altérés et interdit leur gestion au personnel",async
  await applyDiningMutation(actor,"device-qr",mutation("dining-area",areaId,"create",0,{name:"Salle sécurisée"}));
  await applyDiningMutation(actor,"device-qr",mutation("dining-table",tableId,"create",0,{areaId,label:"QR-SEC",capacity:2}));
  const issued=await getDiningTableQr(actor,tableId);
- const last=issued.token.slice(-1);const tampered=issued.token.slice(0,-1)+(last==="A"?"B":"A");
+ const [body,signature]=issued.token.split(".");assert.ok(body);assert.ok(signature);const tampered=body+"."+(signature[0]==="A"?"B":"A")+signature.slice(1);
  await assert.rejects(resolveDiningTableQr(tampered),(e:unknown)=>e instanceof DiningQrError&&e.code==="INVALID");
  const staff=await prisma.user.create({data:{email:randomUUID()+"@dining.test",displayName:"Personnel QR",passwordHash:"unused"}});
  userIds.push(staff.id);
  const membership=await prisma.membership.create({data:{commerceId:actor.commerceId,userId:staff.id,role:"STAFF"}});
  await assert.rejects(getDiningTableQr({userId:staff.id,commerceId:actor.commerceId,membershipId:membership.id},tableId),(e:unknown)=>e instanceof DiningQrError&&e.code==="FORBIDDEN");
+});
+
+test("permet aux clients de commander via QR, d'ajouter des articles et d'appeler le serveur sans doublon",async()=>{
+ const {actor}=await setup();const areaId=randomUUID(),tableId=randomUUID();
+ await applyDiningMutation(actor,"guest-device",mutation("dining-area",areaId,"create",0,{name:"Salle clients"}));
+ await applyDiningMutation(actor,"guest-device",mutation("dining-table",tableId,"create",0,{areaId,label:"G-1",capacity:4}));
+ const product=await prisma.product.create({data:{commerceId:actor.commerceId,name:"Jus local",sku:"JUS-"+randomUUID().slice(0,6),unit:"verre",price:"150.00",currencyCode:"HTG"}});
+ const qr=await getDiningTableQr(actor,tableId);
+ const firstVisit=await openDiningVisit(qr.token),secondVisit=await openDiningVisit(qr.token);
+ assert.equal(firstVisit.visitToken,secondVisit.visitToken);
+ const menu=await getDiningGuestMenu(firstVisit.visitToken);
+ assert.ok(menu.products.some(p=>p.id===product.id));
+ const key=randomUUID();
+ const created=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"2",note:"Sans glace"}]});
+ const replay=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"2",note:"Sans glace"}]});
+ assert.equal((created as {orderId:string}).orderId,(replay as {orderId:string}).orderId);
+ assert.equal((created as {total:string}).total,"300.00");
+ const appended=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:randomUUID(),guestName:"Sam",note:null,orderId:(created as {orderId:string}).orderId,lines:[{productId:product.id,quantity:"1",note:null}]});
+ assert.equal((appended as {total:string}).total,"450.00");
+ const usdProduct=await prisma.product.create({data:{commerceId:actor.commerceId,name:"Coffee USD",sku:"USD-"+randomUUID().slice(0,6),unit:"cup",price:"2.00",currencyCode:"USD"}});
+ await assert.rejects(submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:randomUUID(),guestName:"Alex",note:null,orderId:(created as {orderId:string}).orderId,lines:[{productId:usdProduct.id,quantity:"1",note:null}]}),(e:unknown)=>e instanceof DiningGuestError&&e.code==="CONFLICT");
+ const requestKey=randomUUID();
+ const call=await createDiningServiceRequest(firstVisit.visitToken,{idempotencyKey:requestKey,type:"WAITER",guestName:"Alex"});
+ const replayCall=await createDiningServiceRequest(firstVisit.visitToken,{idempotencyKey:requestKey,type:"WAITER",guestName:"Alex"});
+ assert.equal(call.id,replayCall.id);
+ const activeCall=await createDiningServiceRequest(firstVisit.visitToken,{idempotencyKey:randomUUID(),type:"WAITER",guestName:"Alex"});
+ assert.equal(call.id,activeCall.id);
+ const concurrentBills=await Promise.all([
+   createDiningServiceRequest(firstVisit.visitToken,{idempotencyKey:randomUUID(),type:"BILL",guestName:"Alex"}),
+   createDiningServiceRequest(firstVisit.visitToken,{idempotencyKey:randomUUID(),type:"BILL",guestName:"Sam"})
+ ]);
+ assert.equal(concurrentBills[0]?.id,concurrentBills[1]?.id);
+ const requests=await listDiningServiceRequests(actor);assert.equal(requests.length,2);assert.ok(requests.every(r=>r.tableLabel==="G-1"));
+ await updateDiningServiceRequest(actor,call.id,"ACKNOWLEDGED");
+ await updateDiningServiceRequest(actor,call.id,"RESOLVED");
+ await assert.rejects(updateDiningServiceRequest(actor,call.id,"ACKNOWLEDGED"),(e:unknown)=>e instanceof DiningGuestError&&e.code==="CONFLICT");
+ await updateDiningServiceRequest(actor,concurrentBills[0]!.id,"RESOLVED");
+ assert.equal((await listDiningServiceRequests(actor)).length,0);
+ await prisma.order.updateMany({where:{id:(created as {orderId:string}).orderId,commerceId:actor.commerceId},data:{status:"COMPLETED"}});
+ const nextVisit=await openDiningVisit(qr.token);
+ assert.notEqual(nextVisit.visitToken,firstVisit.visitToken);
+ assert.equal((await getDiningGuestMenu(nextVisit.visitToken)).orders.length,0);
 });

@@ -60,6 +60,22 @@ enum OrderFulfillmentType {
   SERVICE
 }
 
+enum DiningVisitStatus {
+  OPEN
+  CLOSED
+}
+
+enum DiningServiceRequestType {
+  WAITER
+  BILL
+}
+
+enum DiningServiceRequestStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
 model Commerce {
   id          String          @id @default(cuid())
   name        String
@@ -84,6 +100,9 @@ model Commerce {
   diningTables DiningTable[]
   diningChanges DiningChange[]
   diningMutations DiningMutation[]
+  diningVisits DiningVisit[]
+  diningServiceRequests DiningServiceRequest[]
+  diningGuestMutations DiningGuestMutation[]
 
   @@map("commerces")
 }
@@ -375,6 +394,11 @@ model Order {
   customer        Customer?            @relation(fields: [commerceId, customerId], references: [commerceId, id], onDelete: Restrict)
   lines           OrderLine[]
   changes         OrderChange[]
+  tableId         String?              @map("table_id")
+  diningVisitId   String?              @map("dining_visit_id")
+  guestName       String?              @map("guest_name") @db.VarChar(80)
+  table           DiningTable?         @relation(fields: [commerceId, tableId], references: [commerceId, id], onDelete: Restrict)
+  diningVisit     DiningVisit?         @relation(fields: [commerceId, diningVisitId], references: [commerceId, id], onDelete: Restrict)
 
   @@unique([commerceId, id])
   @@unique([commerceId, orderNumber])
@@ -394,6 +418,7 @@ model OrderLine {
   unit        String   @db.VarChar(32)
   unitPrice   Decimal  @map("unit_price") @db.Decimal(12, 2)
   lineTotal   Decimal  @map("line_total") @db.Decimal(12, 2)
+  note        String?  @db.VarChar(500)
   createdAt   DateTime @default(now()) @map("created_at")
   commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   order       Order    @relation(fields: [commerceId, orderId], references: [commerceId, id], onDelete: Cascade)
@@ -470,12 +495,67 @@ model DiningTable {
   deletedAt   DateTime?        @map("deleted_at")
   commerce    Commerce         @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   area        DiningArea       @relation(fields: [commerceId, areaId], references: [commerceId, id], onDelete: Restrict)
+  visits      DiningVisit[]
+  orders      Order[]
+  serviceRequests DiningServiceRequest[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, areaId, label])
   @@index([commerceId, areaId, status])
   @@index([commerceId, updatedAt])
   @@map("dining_tables")
+}
+
+model DiningVisit {
+  id          String            @id
+  commerceId  String            @map("commerce_id")
+  tableId     String            @map("table_id")
+  status      DiningVisitStatus @default(OPEN)
+  createdAt   DateTime          @default(now()) @map("created_at")
+  closedAt    DateTime?         @map("closed_at")
+  commerce    Commerce          @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  table       DiningTable       @relation(fields: [commerceId, tableId], references: [commerceId, id], onDelete: Restrict)
+  orders      Order[]
+  serviceRequests DiningServiceRequest[]
+
+  @@unique([commerceId, id])
+  @@index([commerceId, tableId, status])
+  @@map("dining_visits")
+}
+
+model DiningServiceRequest {
+  id             String                    @id
+  commerceId     String                    @map("commerce_id")
+  tableId        String                    @map("table_id")
+  diningVisitId  String                    @map("dining_visit_id")
+  type           DiningServiceRequestType
+  status         DiningServiceRequestStatus @default(OPEN)
+  guestName      String?                   @map("guest_name") @db.VarChar(80)
+  idempotencyKey String                    @map("idempotency_key") @db.VarChar(128)
+  createdAt      DateTime                  @default(now()) @map("created_at")
+  updatedAt      DateTime                  @updatedAt @map("updated_at")
+  commerce       Commerce                  @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  table          DiningTable              @relation(fields: [commerceId, tableId], references: [commerceId, id], onDelete: Restrict)
+  diningVisit    DiningVisit              @relation(fields: [commerceId, diningVisitId], references: [commerceId, id], onDelete: Cascade)
+
+  @@unique([commerceId, idempotencyKey])
+  @@index([commerceId, status, createdAt])
+  @@index([commerceId, tableId, createdAt])
+  @@map("dining_service_requests")
+}
+
+model DiningGuestMutation {
+  id             String   @id @default(cuid())
+  commerceId     String   @map("commerce_id")
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  payloadHash    String   @map("payload_hash") @db.VarChar(64)
+  response       Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+
+  @@unique([commerceId, idempotencyKey])
+  @@index([commerceId, createdAt])
+  @@map("dining_guest_mutations")
 }
 
 model DiningChange {

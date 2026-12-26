@@ -80,11 +80,15 @@ function snapshot(order: {
   id: string; orderNumber: string; customerId: string | null; status: OrderStatus; fulfillmentType: OrderFulfillmentType;
   note: string | null; currencyCode: string; subtotal: Prisma.Decimal; total: Prisma.Decimal; version: number; createdAt: Date; updatedAt: Date;
   lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal }>;
+  tableId?: string | null; diningVisitId?: string | null; guestName?: string | null;
+  table?: { label: string; area: { name: string } } | null;
 }) {
   return {
     id: order.id, orderNumber: order.orderNumber, customerId: order.customerId, status: order.status, fulfillmentType: order.fulfillmentType,
     note: order.note, currencyCode: order.currencyCode, subtotal: order.subtotal.toFixed(2), total: order.total.toFixed(2),
     version: order.version, createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(),
+    tableId: order.tableId ?? null, diningVisitId: order.diningVisitId ?? null, guestName: order.guestName ?? null,
+    tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
       quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2) })),
   };
@@ -95,7 +99,7 @@ export async function listCommerceOrders(actor: OrderActor) {
     active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
   if (!membership || !hasPermission(membership.role, "orders.read")) throw new OrderError("Permission insuffisante.", "FORBIDDEN");
   const orders = await prisma.order.findMany({ where: { commerceId: actor.commerceId, deletedAt: null },
-    include: { lines: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" }, take: 100 });
+    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } }, orderBy: { createdAt: "desc" }, take: 100 });
   return orders.map(snapshot);
 }
 
@@ -142,7 +146,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       await authorize(tx, actor, "orders.update");
-      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true } });
+      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
