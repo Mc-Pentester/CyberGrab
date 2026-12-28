@@ -105,7 +105,7 @@ test("permet aux clients de commander via QR, d'ajouter des articles et d'appele
  assert.equal(transitioned.status,"applied");
  const orderChanges=await pullCommerceOrderChanges(actor,null,20);
  const orderSnapshot=orderChanges.changes.find(change=>change.entityId===orderId&&change.serverVersion===2);
- assert.ok(orderSnapshot);assert.equal((orderSnapshot.data as Record<string,unknown>).status,"CONFIRMED");assert.equal((orderSnapshot.data as Record<string,unknown>).tableLabel,"G-1");assert.equal((orderSnapshot.data as Record<string,unknown>).areaName,"Salle clients");
+ assert.ok(orderSnapshot);assert.equal((orderSnapshot.data as Record<string,unknown>).status,"IN_PREPARATION");assert.equal((orderSnapshot.data as Record<string,unknown>).tableLabel,"G-1");assert.equal((orderSnapshot.data as Record<string,unknown>).areaName,"Salle clients");
  const appended=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:randomUUID(),guestName:"Sam",note:null,orderId:(created as {orderId:string}).orderId,lines:[{productId:product.id,quantity:"1",note:null}]});
  assert.equal((appended as {total:string}).total,"450.00");
  const usdProduct=await prisma.product.create({data:{commerceId:actor.commerceId,name:"Coffee USD",sku:"USD-"+randomUUID().slice(0,6),unit:"cup",price:"2.00",currencyCode:"USD"}});
