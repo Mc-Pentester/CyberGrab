@@ -97,6 +97,7 @@ test("permet aux clients de commander via QR, d'ajouter des articles et d'appele
  const created=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"2",note:"Sans glace"}]});
  const replay=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"2",note:"Sans glace"}]});
  assert.equal((created as {orderId:string}).orderId,(replay as {orderId:string}).orderId);
+ await assert.rejects(submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"3",note:"Sans glace"}]}),(e:unknown)=>e instanceof DiningGuestError&&e.code==="CONFLICT");
  assert.equal((created as {total:string}).total,"300.00");
  const appended=await submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:randomUUID(),guestName:"Sam",note:null,orderId:(created as {orderId:string}).orderId,lines:[{productId:product.id,quantity:"1",note:null}]});
  assert.equal((appended as {total:string}).total,"450.00");
