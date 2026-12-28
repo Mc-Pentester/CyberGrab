@@ -101,7 +101,7 @@ test("permet aux clients de commander via QR, d'ajouter des articles et d'appele
  await assert.rejects(submitDiningGuestOrder(firstVisit.visitToken,{idempotencyKey:key,guestName:"Alex",note:null,lines:[{productId:product.id,quantity:"3",note:"Sans glace"}]}),(e:unknown)=>e instanceof DiningGuestError&&e.code==="CONFLICT");
  assert.equal((created as {total:string}).total,"300.00");
  const orderId=(created as {orderId:string}).orderId;
- const transitioned=await applyOrderMutation(actor,"dining-staff-device",{idempotencyKey:randomUUID(),entity:"order",entityId:orderId,operation:"update",baseVersion:1,localVersion:2,payload:{status:"CONFIRMED"}});
+ const transitioned=await applyOrderMutation(actor,"dining-staff-device",{idempotencyKey:randomUUID(),entity:"order",entityId:orderId,operation:"update",baseVersion:1,localVersion:2,payload:{status:"IN_PREPARATION"}});
  assert.equal(transitioned.status,"applied");
  const orderChanges=await pullCommerceOrderChanges(actor,null,20);
  const orderSnapshot=orderChanges.changes.find(change=>change.entityId===orderId&&change.serverVersion===2);
