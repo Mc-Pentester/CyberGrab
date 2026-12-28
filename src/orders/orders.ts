@@ -142,7 +142,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         status: "DRAFT", fulfillmentType: input.fulfillmentType, note: input.note, currencyCode: [...currencyCodes][0]!,
         subtotal, total: subtotal, createdBy: actor.userId, version: 1 } });
       await tx.orderLine.createMany({ data: lineData.map((line) => ({ ...line, orderId: createdOrder.id })) });
-      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true } });
+      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       await authorize(tx, actor, "orders.update");
@@ -222,7 +222,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         }
       }
 
-      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true } });
+      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
     }
 
     const data = snapshot(order);
