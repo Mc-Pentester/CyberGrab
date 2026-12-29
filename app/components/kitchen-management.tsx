@@ -12,6 +12,10 @@ type KitchenLine = { id:string; productName:string; quantity:string; note:string
 type KitchenOrder = { id:string; orderNumber:string; status:string; createdAt:string; tableLabel:string|null; areaName:string|null; guestName:string|null; note:string|null; version:number; serverVersion:number; lines:KitchenLine[] };
 const next:Record<string,string>={NEW:"ACCEPTED",ACCEPTED:"PREPARING",PREPARING:"READY",READY:"SERVED"};
 const labels:Record<string,string>={NEW:"Nouveau",ACCEPTED:"Accepté",PREPARING:"En préparation",READY:"Prêt",SERVED:"Servi"};
+function isKitchenJob(job:OutboxJob):boolean {
+  const payload=job.payload;
+  return !!payload&&typeof payload==="object"&&!Array.isArray(payload)&&typeof payload.kitchenLineId==="string";
+}
 
 function parseOrder(record:LocalRecord):KitchenOrder|null {
   if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
@@ -38,7 +42,7 @@ export function KitchenManagement({commerceId,canManage}:{commerceId:string;canM
     setOrders(records.filter(r=>!r.deleted).map(parseOrder).filter((v):v is KitchenOrder=>v!==null)
       .filter(o=>o.lines.some(line=>line.kitchenStatus!=="SERVED")&&["CONFIRMED","IN_PREPARATION","READY"].includes(o.status))
       .sort((a,b)=>a.createdAt.localeCompare(b.createdAt)));
-    const kitchenJobs=jobs.filter(j=>j.entity==="order");
+    const kitchenJobs=jobs.filter(j=>j.entity==="order"&&isKitchenJob(j));
     setPending(kitchenJobs.filter(j=>j.status!=="conflict").length);
     setConflicts(kitchenJobs.filter(j=>j.status==="conflict").length);
   },[]);
@@ -48,7 +52,7 @@ export function KitchenManagement({commerceId,canManage}:{commerceId:string;canM
     try {
       const deviceId=await getOrCreateDeviceId(database);
       for(let i=0;i<50;i++){
-        const job=await claimNextOutboxJob(database,Date.now(),30000,"order");if(!job)break;
+        const job=await claimNextOutboxJob(database,Date.now(),30000,"order",isKitchenJob);if(!job)break;
         try{
           const response=await fetch("/api/sync/orders/push",{method:"POST",credentials:"same-origin",cache:"no-store",
             headers:{"Content-Type":"application/json"},body:JSON.stringify({protocolVersion:1,deviceId,mutations:[{
