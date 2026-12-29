@@ -69,3 +69,14 @@ test("la gestion des salles est réservée aux rôles de gestion et la lecture e
  assert.equal(hasPermission("STAFF","dining.read"),true);
  assert.equal(hasPermission("STAFF","dining.manage"),false);
 });
+
+test("les droits cuisine du personnel restent séparés des droits de modification des commandes", () => {
+  assert.equal(hasPermission("STAFF", "kitchen.read"), true);
+  assert.equal(hasPermission("STAFF", "kitchen.manage"), true);
+  assert.equal(hasPermission("STAFF", "orders.update"), false);
+  assert.equal(hasPermission("STAFF", "orders.manage"), false);
+  for (const role of ["OWNER", "ADMIN", "MANAGER"] as const) {
+    assert.equal(hasPermission(role, "kitchen.read"), true);
+    assert.equal(hasPermission(role, "kitchen.manage"), true);
+  }
+});
