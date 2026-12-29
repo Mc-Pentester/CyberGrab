@@ -97,13 +97,19 @@ export async function rotateDiningTableQr(actor: DiningActor, tableId: string) {
   }, { isolationLevel: "Serializable" });
 }
 
-export async function resolveDiningTableQr(token: string) {
+export async function resolveDiningTableQrContext(token: string) {
   const payload = decode(token);
   const table = await prisma.diningTable.findFirst({
     where: { id: payload.tableId, commerceId: payload.commerceId, qrVersion: payload.version,
       deletedAt: null, commerce: { status: "ACTIVE" }, area: { deletedAt: null, isActive: true } },
-    select: { label: true, area: { select: { name: true } }, commerce: { select: { name: true } } },
+    select: { id: true, commerceId: true, qrVersion: true, label: true, area: { select: { name: true } }, commerce: { select: { name: true } } },
   });
   if (!table) throw new DiningQrError("Ce QR code a été désactivé ou la table n’est plus disponible.", "NOT_FOUND");
-  return { commerceName: table.commerce.name, areaName: table.area.name, tableLabel: table.label };
+  return { commerceId: table.commerceId, tableId: table.id, qrVersion: table.qrVersion, commerceName: table.commerce.name,
+    areaName: table.area.name, tableLabel: table.label };
+}
+
+export async function resolveDiningTableQr(token: string) {
+  const table = await resolveDiningTableQrContext(token);
+  return { commerceName: table.commerceName, areaName: table.areaName, tableLabel: table.tableLabel };
 }
