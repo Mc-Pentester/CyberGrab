@@ -216,6 +216,7 @@ export async function claimNextOutboxJob(
   now = Date.now(),
   leaseDurationMs = 30_000,
   entity?: OfflineEntity,
+  predicate?: (job: OutboxJob) => boolean,
 ): Promise<OutboxJob | null> {
   if (!Number.isFinite(leaseDurationMs) || leaseDurationMs <= 0) {
     throw new Error("La durée du verrou doit être positive.");
@@ -229,6 +230,7 @@ export async function claimNextOutboxJob(
 
   const candidate = ordered.find((job) => {
     if (entity && job.entity !== entity) return false;
+    if (predicate && !predicate(job)) return false;
     const earlierUnresolved = ordered.some(
       (other) =>
         other.entity === job.entity &&
