@@ -161,23 +161,23 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
-      await authorize(tx, actor, "orders.update");
+      if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
+      const updatePayload = mutation.payload as Record<string, JsonValue>;
+      const kitchenMutation = typeof updatePayload.kitchenLineId === "string";
+      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : "orders.update");
       const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
           current: { deleted: false, data: snapshot(current) as unknown as JsonValue } };
       }
-      if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
-      const updatePayload = mutation.payload as Record<string, JsonValue>;
-      if (typeof updatePayload.kitchenLineId === "string") {
-        await authorize(tx, actor, "kitchen.manage");
+      if (kitchenMutation) {
         const line = current.lines.find((candidate) => candidate.id === updatePayload.kitchenLineId);
         const nextKitchenStatus = updatePayload.kitchenStatus;
         const allowed: Record<string, readonly string[]> = {
           NEW: ["ACCEPTED"], ACCEPTED: ["PREPARING"], PREPARING: ["READY"], READY: ["SERVED"], SERVED: [],
         };
-        if (!line || typeof nextKitchenStatus !== "string" || !allowed[line.kitchenStatus].includes(nextKitchenStatus)) {
+        if (!line || typeof nextKitchenStatus !== "string" || !(allowed[line.kitchenStatus] ?? []).includes(nextKitchenStatus)) {
           throw new OrderError("Transition de préparation invalide ou article introuvable.");
         }
         const now = new Date();
