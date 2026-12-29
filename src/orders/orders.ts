@@ -97,6 +97,19 @@ function snapshot(order: {
   };
 }
 
+export async function listKitchenOrders(actor: OrderActor) {
+  const membership = await prisma.membership.findFirst({ where: { id: actor.membershipId, userId: actor.userId, commerceId: actor.commerceId,
+    active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
+  if (!membership || !hasPermission(membership.role, "kitchen.read")) throw new OrderError("Permission insuffisante.", "FORBIDDEN");
+  const orders = await prisma.order.findMany({
+    where: { commerceId: actor.commerceId, deletedAt: null, status: { in: ["CONFIRMED", "IN_PREPARATION", "READY"] },
+      lines: { some: { kitchenStatus: { not: "SERVED" } } } },
+    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } },
+    orderBy: { createdAt: "asc" }, take: 200,
+  });
+  return orders.map(snapshot);
+}
+
 export async function listCommerceOrders(actor: OrderActor) {
   const membership = await prisma.membership.findFirst({ where: { id: actor.membershipId, userId: actor.userId, commerceId: actor.commerceId,
     active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
