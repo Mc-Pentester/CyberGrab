@@ -180,6 +180,20 @@ describe("Outbox IndexedDB — intégration", () => {
 
   it("permet au worker cuisine de réclamer uniquement ses propres mutations", async () => {
     const { db, commerceId } = await createDatabase();
+    await cacheOrderSnapshots(db, commerceId, [
+      {
+        id: "order-regular",
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        lines: [],
+      },
+      {
+        id: "order-kitchen",
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        lines: [{ id: "line-1", kitchenStatus: "NEW", kitchenVersion: 1 }],
+      },
+    ]);
     const regularOrder = await enqueueLocalMutation(db, commerceId, {
       entity: "order",
       entityId: "order-regular",
