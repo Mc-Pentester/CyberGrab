@@ -103,8 +103,14 @@ export function KitchenManagement({commerceId,canManage}:{commerceId:string;canM
       const current=(await listLocalRecords(db,"order")).find(r=>r.id===order.id);
       if(!current||!next[line.kitchenStatus])throw new Error("Transition de préparation indisponible.");
       const data=current.data&&typeof current.data==="object"&&!Array.isArray(current.data)?current.data as Record<string,unknown>:{};
+      const nextStatus=next[line.kitchenStatus]!;
+      const lines=Array.isArray(data.lines)?data.lines.map(item=>{
+        if(!item||typeof item!=="object"||Array.isArray(item))return item;
+        const candidate=item as Record<string,unknown>;
+        return candidate.id===line.id?{...candidate,kitchenStatus:nextStatus,kitchenVersion:line.kitchenVersion+1}:candidate;
+      }):[];
       await enqueueLocalMutation(db,commerceId,{entity:"order",entityId:order.id,operation:"update",baseVersion:current.serverVersion,
-        expectedLocalVersion:current.version,payload:{...data,kitchenLineId:line.id,kitchenStatus:next[line.kitchenStatus]}});
+        expectedLocalVersion:current.version,payload:{...data,lines,kitchenLineId:line.id,kitchenStatus:nextStatus}});
       await refresh(db);
       if(navigator.onLine)await sync(db);else setMessage("Action enregistrée hors ligne ; elle sera synchronisée à la reconnexion.");
     }catch(cause){setError(cause instanceof Error?cause.message:"Action cuisine impossible.");}
