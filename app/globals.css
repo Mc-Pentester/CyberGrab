@@ -402,3 +402,20 @@ button, input, select, textarea { font: inherit; }
  .customer-row__actions { width:100%; }
  .customer-row__actions .button { flex:1; }
 }
+
+
+/* Écran de cuisine — suivi par article */
+.kitchen-management { width: min(100%, 68rem); margin: 0 auto; display: grid; gap: 1rem; }
+.kitchen-order { width: 100%; margin: 0; }
+.kitchen-order > header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: .6rem; }
+.kitchen-order > header p { margin: .2rem 0 0; color: var(--muted); font-size: .82rem; }
+.kitchen-order > header > span { color: var(--accent); font-size: .82rem; font-weight: 750; }
+.kitchen-lines { display: grid; margin-top: .7rem; }
+.kitchen-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--line); }
+.kitchen-line > div { min-width: 0; display: grid; gap: .2rem; }
+.kitchen-line span, .kitchen-line small { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.kitchen-line .button { flex: 0 0 auto; min-height: 2.6rem; padding: .6rem .8rem; font-size: .8rem; }
+@media (max-width: 520px) {
+  .kitchen-line { align-items: flex-start; flex-direction: column; }
+  .kitchen-line .button { width: 100%; }
+}
