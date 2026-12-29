@@ -32,7 +32,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   OWNER: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive", "orders.read", "orders.create", "orders.update", "orders.manage", "dining.read", "dining.manage", "kitchen.read", "kitchen.manage"],
   ADMIN: ["users.read", "users.create", "users.update", "users.deactivate", "audit.read", "products.read", "products.create", "products.update", "products.archive", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "customers.archive", "orders.read", "orders.create", "orders.update", "orders.manage", "dining.read", "dining.manage", "kitchen.read", "kitchen.manage"],
   MANAGER: ["users.read", "users.create", "users.update", "users.deactivate", "products.read", "products.create", "products.update", "inventory.read", "inventory.adjust", "inventory.count", "customers.read", "customers.create", "customers.update", "orders.read", "orders.create", "orders.update", "dining.read", "dining.manage", "kitchen.read", "kitchen.manage"],
-  STAFF: ["products.read", "inventory.read", "customers.read", "orders.read", "orders.create", "dining.read", "kitchen.read"],
+  STAFF: ["products.read", "inventory.read", "customers.read", "orders.read", "orders.create", "dining.read", "kitchen.read", "kitchen.manage"],
 };
 
 export function hasPermission(role: MembershipRole, permission: Permission): boolean {
