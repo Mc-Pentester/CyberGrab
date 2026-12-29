@@ -16,6 +16,14 @@ function isKitchenJob(job:OutboxJob):boolean {
   const payload=job.payload;
   return !!payload&&typeof payload==="object"&&!Array.isArray(payload)&&typeof payload.kitchenLineId==="string";
 }
+function kitchenOrderLabel(order:KitchenOrder):string {
+  const statuses=order.lines.filter(line=>line.kitchenStatus!=="SERVED").map(line=>line.kitchenStatus);
+  if(statuses.includes("NEW"))return "Nouvelle commande";
+  if(statuses.includes("ACCEPTED")||statuses.includes("PREPARING"))
+    return statuses.includes("READY")?"Préparation partielle":"En préparation";
+  if(statuses.includes("READY"))return "Articles prêts";
+  return order.status==="READY"?"Prête au service":"En cours";
+}
 
 function parseOrder(record:LocalRecord):KitchenOrder|null {
   if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
@@ -127,7 +135,7 @@ export function KitchenManagement({commerceId,canManage}:{commerceId:string;canM
     {conflicts>0?<p className="form-error" role="alert">Des actions nécessitent une vérification après conflit entre appareils.</p>:null}
     {orders.length===0?<section className="workspace-card"><p>Aucune commande en attente de préparation.</p></section>:orders.map(order=><article className="workspace-card kitchen-order" key={order.id}>
       <header><div><strong>{order.orderNumber}</strong><p>{order.tableLabel?("Table "+order.tableLabel+(order.areaName?" · "+order.areaName:"")):order.guestName??"Commande"} · {new Date(order.createdAt).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</p></div>
-        <span>{order.status==="CONFIRMED"?"Nouvelle commande":order.status==="IN_PREPARATION"?"En préparation":"Partiellement prête"}</span></header>
+        <span>{kitchenOrderLabel(order)}</span></header>
       {order.note?<p className="form-hint">Note : {order.note}</p>:null}
       <div className="kitchen-lines">{order.lines.map(line=><div className="kitchen-line" key={line.id}>
         <div><strong>{line.productName} × {line.quantity}</strong><span>{labels[line.kitchenStatus]??line.kitchenStatus}</span>{line.note?<small>Remarque : {line.note}</small>:null}</div>
