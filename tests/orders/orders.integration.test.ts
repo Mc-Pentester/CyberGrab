@@ -14,14 +14,15 @@ async function setup() {
   const commerce = await prisma.commerce.create({ data: { name: "Commandes " + suffix.slice(0, 8), slug: "orders-" + suffix } });
   commerceIds.push(commerce.id);
   const user = await prisma.user.create({ data: { email: suffix + "@orders.test", displayName: "Test commandes", passwordHash: "not-used" } });
-  userIds.push(user.id);
+  const kitchenUser = await prisma.user.create({ data: { email: suffix + "-kitchen@orders.test", displayName: "Personnel cuisine", passwordHash: "not-used" } });
+  userIds.push(user.id, kitchenUser.id);
   const membership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: user.id, role: "OWNER" } });
-  const kitchenMembership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: user.id, role: "STAFF" } });
+  const kitchenMembership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: kitchenUser.id, role: "STAFF" } });
   const product = await prisma.product.create({ data: { commerceId: commerce.id, name: "Café", sku: "CAF-" + suffix.slice(0, 6), unit: "sac",
     price: "12.50", currencyCode: "HTG", trackInventory: true } });
   return {
     actor: { userId: user.id, commerceId: commerce.id, membershipId: membership.id },
-    kitchenActor: { userId: user.id, commerceId: commerce.id, membershipId: kitchenMembership.id },
+    kitchenActor: { userId: kitchenUser.id, commerceId: commerce.id, membershipId: kitchenMembership.id },
     product,
   };
 }
