@@ -11,6 +11,7 @@ import {
   markOutboxJobConflict,
 } from "../../src/offline/outbox";
 import { openCommerceDatabase } from "../../src/offline/database";
+import { cacheOrderSnapshots } from "../../src/offline/order-cache";
 
 const openDatabases: IDBDatabase[] = [];
 const commerceIds: string[] = [];
@@ -203,6 +204,60 @@ describe("Outbox IndexedDB — intégration", () => {
     assert.equal(claimed?.id, kitchenOrder.id);
     const remaining = await listOutboxJobs(db);
     assert.equal(remaining.find((job) => job.id === regularOrder.id)?.status, "pending");
+  });
+
+  it("synchronise plusieurs étapes cuisine hors ligne sur la même commande sans conflit de version", async () => {
+    const { db, commerceId } = await createDatabase();
+    await cacheOrderSnapshots(db, commerceId, [{
+      id: "order-kitchen-sequence",
+      version: 5,
+      updatedAt: new Date().toISOString(),
+      lines: [{ id: "line-kitchen-1", kitchenStatus: "NEW", kitchenVersion: 1 }],
+    }]);
+    const stages = [
+      { kitchenStatus: "ACCEPTED", kitchenVersion: 2 },
+      { kitchenStatus: "PREPARING", kitchenVersion: 3 },
+      { kitchenStatus: "READY", kitchenVersion: 4 },
+    ] as const;
+    const jobs = [];
+    for (let index = 0; index < stages.length; index += 1) {
+      const stage = stages[index]!;
+      jobs.push(await enqueueLocalMutation(db, commerceId, {
+        entity: "order",
+        entityId: "order-kitchen-sequence",
+        operation: "update",
+        baseVersion: 5,
+        expectedLocalVersion: 5 + index,
+        payload: {
+          lines: [{ id: "line-kitchen-1", ...stage }],
+          kitchenLineId: "line-kitchen-1",
+          kitchenStatus: stage.kitchenStatus,
+        },
+      }));
+    }
+
+    const isKitchenJob = (job: { payload: unknown }) => {
+      const payload = job.payload;
+      return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
+        typeof (payload as Record<string, unknown>).kitchenLineId === "string";
+    };
+    assert.deepEqual(jobs.map((job) => job.baseVersion), [5, 5, 5]);
+    const syncStart = Date.now();
+    for (let index = 0; index < jobs.length; index += 1) {
+      const claimed = await claimNextOutboxJob(db, syncStart + index * 2, 30_000, "order", isKitchenJob);
+      assert.equal(claimed?.id, jobs[index]?.id);
+      assert.equal(claimed?.baseVersion, 5 + index);
+      await acknowledgeOutboxJob(db, claimed!.id, claimed!.leaseToken!, 6 + index, syncStart + index * 2 + 1);
+    }
+
+    assert.deepEqual(await listOutboxJobs(db), []);
+    const record = await getLocalRecord(db, "order", "order-kitchen-sequence");
+    assert.equal(record?.version, 8);
+    assert.equal(record?.serverVersion, 8);
+    assert.equal(record?.dirty, false);
+    assert.deepEqual((record?.data as { lines: Array<{ kitchenStatus: string; kitchenVersion: number }> }).lines, [
+      { id: "line-kitchen-1", kitchenStatus: "READY", kitchenVersion: 4 },
+    ]);
   });
 
   it("retrouve les données et jobs après fermeture puis réouverture", async () => {
