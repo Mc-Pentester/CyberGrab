@@ -108,6 +108,33 @@ test("STAFF peut faire avancer la cuisine sans recevoir les droits de modificati
   );
 });
 
+
+test("deux appareils concurrents ne peuvent pas faire avancer deux fois le même article", async () => {
+  const { actor, kitchenActor, product } = await setup();
+  const create = createMutation(randomUUID(), product.id);
+  await applyOrderMutation(actor, "device-owner", create);
+  await applyOrderMutation(actor, "device-owner", {
+    ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2,
+    payload: { status: "CONFIRMED" },
+  });
+  const order = await prisma.order.findFirstOrThrow({ where: { id: create.entityId }, include: { lines: true } });
+  const line = order.lines[0]!;
+  const mutation = (key: string): SyncMutation => ({
+    idempotencyKey: key, entity: "order", entityId: order.id, operation: "update",
+    baseVersion: 2, localVersion: 3, payload: { kitchenLineId: line.id, kitchenStatus: "ACCEPTED" },
+  });
+
+  const results = await Promise.all([
+    applyOrderMutation(kitchenActor, "device-kitchen-one", mutation(randomUUID())),
+    applyOrderMutation(kitchenActor, "device-kitchen-two", mutation(randomUUID())),
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), ["applied", "conflict"]);
+  const updated = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { lines: true } });
+  assert.equal(updated.version, 3);
+  assert.equal(updated.lines[0]?.kitchenStatus, "ACCEPTED");
+  assert.equal(updated.lines[0]?.kitchenVersion, 2);
+});
+
 test("refuse une commande utilisant un produit d’un autre commerce", async () => {
   const first = await setup();
   const second = await setup();
