@@ -177,6 +177,34 @@ describe("Outbox IndexedDB — intégration", () => {
     assert.equal((await listOutboxJobs(db)).length, 2);
   });
 
+  it("permet au worker cuisine de réclamer uniquement ses propres mutations", async () => {
+    const { db, commerceId } = await createDatabase();
+    const regularOrder = await enqueueLocalMutation(db, commerceId, {
+      entity: "order",
+      entityId: "order-regular",
+      operation: "update",
+      payload: { status: "IN_PREPARATION" },
+      baseVersion: 1,
+    });
+    const kitchenOrder = await enqueueLocalMutation(db, commerceId, {
+      entity: "order",
+      entityId: "order-kitchen",
+      operation: "update",
+      payload: { kitchenLineId: "line-1", kitchenStatus: "ACCEPTED" },
+      baseVersion: 1,
+    });
+    const isKitchenJob = (job: { payload: unknown }) => {
+      const payload = job.payload;
+      return !!payload && typeof payload === "object" && !Array.isArray(payload) &&
+        typeof (payload as Record<string, unknown>).kitchenLineId === "string";
+    };
+
+    const claimed = await claimNextOutboxJob(db, Date.now(), 30_000, "order", isKitchenJob);
+    assert.equal(claimed?.id, kitchenOrder.id);
+    const remaining = await listOutboxJobs(db);
+    assert.equal(remaining.find((job) => job.id === regularOrder.id)?.status, "pending");
+  });
+
   it("retrouve les données et jobs après fermeture puis réouverture", async () => {
     const { db, commerceId } = await createDatabase();
     await enqueueLocalMutation(db, commerceId, {
