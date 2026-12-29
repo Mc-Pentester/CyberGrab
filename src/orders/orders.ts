@@ -79,7 +79,7 @@ async function authorize(tx: Prisma.TransactionClient, actor: OrderActor, permis
 function snapshot(order: {
   id: string; orderNumber: string; customerId: string | null; status: OrderStatus; fulfillmentType: OrderFulfillmentType;
   note: string | null; currencyCode: string; subtotal: Prisma.Decimal; total: Prisma.Decimal; version: number; createdAt: Date; updatedAt: Date;
-  lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal }>;
+  lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal; note?: string | null; kitchenStatus?: string; kitchenVersion?: number; kitchenAcceptedAt?: Date | null; kitchenStartedAt?: Date | null; kitchenReadyAt?: Date | null; kitchenServedAt?: Date | null }>;
   tableId?: string | null; diningVisitId?: string | null; guestName?: string | null;
   table?: { label: string; area: { name: string } } | null;
 }) {
@@ -90,7 +90,10 @@ function snapshot(order: {
     tableId: order.tableId ?? null, diningVisitId: order.diningVisitId ?? null, guestName: order.guestName ?? null,
     tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
-      quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2) })),
+      quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2), note: line.note ?? null,
+      kitchenStatus: line.kitchenStatus ?? "NEW", kitchenVersion: line.kitchenVersion ?? 1,
+      kitchenAcceptedAt: line.kitchenAcceptedAt?.toISOString() ?? null, kitchenStartedAt: line.kitchenStartedAt?.toISOString() ?? null,
+      kitchenReadyAt: line.kitchenReadyAt?.toISOString() ?? null, kitchenServedAt: line.kitchenServedAt?.toISOString() ?? null })),
   };
 }
 
@@ -153,11 +156,34 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           current: { deleted: false, data: snapshot(current) as unknown as JsonValue } };
       }
       if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
-      const nextStatus = (mutation.payload as Record<string, JsonValue>).status;
-      if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
-          !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
-      const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
-      await authorize(tx, actor, requiredPermission);
+      const updatePayload = mutation.payload as Record<string, JsonValue>;
+      if (typeof updatePayload.kitchenLineId === "string") {
+        await authorize(tx, actor, "kitchen.manage");
+        const line = current.lines.find((candidate) => candidate.id === updatePayload.kitchenLineId);
+        const nextKitchenStatus = updatePayload.kitchenStatus;
+        const allowed: Record<string, readonly string[]> = {
+          NEW: ["ACCEPTED"], ACCEPTED: ["PREPARING"], PREPARING: ["READY"], READY: ["SERVED"], SERVED: [],
+        };
+        if (!line || typeof nextKitchenStatus !== "string" || !allowed[line.kitchenStatus].includes(nextKitchenStatus)) {
+          throw new OrderError("Transition de préparation invalide ou article introuvable.");
+        }
+        const now = new Date();
+        const timestamps = nextKitchenStatus === "ACCEPTED" ? { kitchenAcceptedAt: now } :
+          nextKitchenStatus === "PREPARING" ? { kitchenStartedAt: now } :
+          nextKitchenStatus === "READY" ? { kitchenReadyAt: now } :
+          nextKitchenStatus === "SERVED" ? { kitchenServedAt: now } : {};
+        await tx.orderLine.update({ where: { id: line.id }, data: {
+          kitchenStatus: nextKitchenStatus as "ACCEPTED" | "PREPARING" | "READY" | "SERVED",
+          kitchenVersion: { increment: 1 }, ...timestamps,
+        } });
+        order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
+          include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      } else {
+        const nextStatus = updatePayload.status;
+        if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
+            !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
+        const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
+        await authorize(tx, actor, requiredPermission);
 
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
@@ -223,6 +249,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       }
 
       order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      }
     }
 
     const data = snapshot(order);
