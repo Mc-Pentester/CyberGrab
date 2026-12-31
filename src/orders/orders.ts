@@ -190,7 +190,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         pickupAt: input.pickupAt, deliveryFee: new Prisma.Decimal(input.deliveryFee),
         subtotal, total: subtotal.add(new Prisma.Decimal(input.deliveryFee)).toDecimalPlaces(2), createdBy: actor.userId, version: 1 } });
       await tx.orderLine.createMany({ data: lineData.map((line) => ({ ...line, orderId: createdOrder.id })) });
-      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
@@ -277,6 +277,11 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         }
         const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
         await authorize(tx, actor, requiredPermission);
+        if (["COMPLETED", "PICKED_UP", "DELIVERED"].includes(nextStatus)) {
+          const netPaid = current.payments.filter(p => p.status === "CAPTURED").reduce((sum, p) =>
+            sum.add(p.amount.sub(p.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0));
+          if (netPaid.lt(current.total)) throw new OrderError("Impossible de clôturer : la commande n’est pas entièrement payée.");
+        }
 
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
