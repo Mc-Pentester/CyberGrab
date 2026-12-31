@@ -92,9 +92,10 @@ test("suit le cycle complet d’un retrait et déduit le stock à la remise", as
     localVersion: baseVersion + 1, payload: { status },
   });
   await applyOrderMutation(actor, "device-pickup", advance(1, "CONFIRMED"));
-  await applyOrderMutation(actor, "device-pickup", advance(2, "IN_PREPARATION"));
-  await applyOrderMutation(actor, "device-pickup", advance(3, "READY_FOR_PICKUP"));
-  const pickedUp = await applyOrderMutation(actor, "device-pickup", advance(4, "PICKED_UP"));
+  await applyOrderMutation(actor, "device-pickup", { ...advance(2, "CONFIRMED"), payload: { payment: { amount: "25.00", method: "CASH" } } });
+  await applyOrderMutation(actor, "device-pickup", advance(3, "IN_PREPARATION"));
+  await applyOrderMutation(actor, "device-pickup", advance(4, "READY_FOR_PICKUP"));
+  const pickedUp = await applyOrderMutation(actor, "device-pickup", advance(5, "PICKED_UP"));
   assert.equal(pickedUp.status, "applied");
   const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
   assert.equal(order.status, "PICKED_UP");
@@ -119,10 +120,11 @@ test("suit le cycle complet d’une livraison et refuse les statuts d’un autre
   await applyOrderMutation(actor, "device-delivery", advance(1, "CONFIRMED"));
   await assert.rejects(applyOrderMutation(actor, "device-delivery", advance(2, "READY_FOR_PICKUP")),
     (error: unknown) => error instanceof OrderError);
-  await applyOrderMutation(actor, "device-delivery", advance(2, "IN_PREPARATION"));
-  await applyOrderMutation(actor, "device-delivery", advance(3, "READY_FOR_DELIVERY"));
-  await applyOrderMutation(actor, "device-delivery", advance(4, "OUT_FOR_DELIVERY"));
-  const delivered = await applyOrderMutation(actor, "device-delivery", advance(5, "DELIVERED"));
+  await applyOrderMutation(actor, "device-delivery", { ...advance(2, "CONFIRMED"), payload: { payment: { amount: "75.00", method: "CASH" } } });
+  await applyOrderMutation(actor, "device-delivery", advance(3, "IN_PREPARATION"));
+  await applyOrderMutation(actor, "device-delivery", advance(4, "READY_FOR_DELIVERY"));
+  await applyOrderMutation(actor, "device-delivery", advance(5, "OUT_FOR_DELIVERY"));
+  const delivered = await applyOrderMutation(actor, "device-delivery", advance(6, "DELIVERED"));
   assert.equal(delivered.status, "applied");
   const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
   assert.equal(order.status, "DELIVERED");
@@ -135,6 +137,7 @@ test("suit le cycle complet d’une livraison et refuse les statuts d’un autre
 
 test("accepte les paiements partiels, bloque la clôture impayée et clôture après règlement", async () => {
   const { actor, product } = await setup();
+  await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "10.000", version: 1 } });
   const create = createMutation(randomUUID(), product.id);
   await applyOrderMutation(actor, "device-pay", create);
   const update = (version: number, payload: Record<string, unknown>): SyncMutation => ({
@@ -302,7 +305,10 @@ test("refuse la finalisation si le stock est insuffisant sans modifier la comman
   await applyOrderMutation(actor, "device-one", create);
   const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2, payload: { status: "CONFIRMED" } };
   await applyOrderMutation(actor, "device-one", confirm);
-  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
+  const payment: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3,
+    payload: { payment: { amount: "25.00", method: "CASH" } } };
+  await applyOrderMutation(actor, "device-one", payment);
+  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 3, localVersion: 4, payload: { status: "COMPLETED" } };
   await assert.rejects(applyOrderMutation(actor, "device-one", complete), (error: unknown) =>
     error instanceof OrderError && error.code === "DEPENDENCY_MISSING");
   const order = await prisma.order.findFirstOrThrow({ where: { commerceId: actor.commerceId } });
