@@ -170,6 +170,13 @@ test("empêche les paiements excessifs et limite les remboursements au montant e
   const refund = await applyOrderMutation(actor, "device-refund", update(2, { refund: { paymentId: payment.id, amount: "5", reason: "Correction" } }));
   assert.equal(refund.status, "applied");
   await assert.rejects(applyOrderMutation(actor, "device-refund", update(3, { refund: { paymentId: payment.id, amount: "6", reason: "Trop remboursé" } })));
+  await applyOrderMutation(actor, "device-refund", update(3, { status: "CANCELLED" }));
+  const afterCancellation = await applyOrderMutation(actor, "device-refund", update(4, {
+    refund: { paymentId: payment.id, amount: "5", reason: "Remboursement après annulation" },
+  }));
+  assert.equal(afterCancellation.status, "applied");
+  const refunds = await prisma.paymentRefund.findMany({ where: { commerceId: actor.commerceId, paymentId: payment.id } });
+  assert.equal(refunds.reduce((sum, item) => sum + Number(item.amount), 0), 10);
 });
 
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
