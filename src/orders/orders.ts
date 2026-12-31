@@ -79,7 +79,7 @@ async function authorize(tx: Prisma.TransactionClient, actor: OrderActor, permis
 function snapshot(order: {
   id: string; orderNumber: string; customerId: string | null; status: OrderStatus; fulfillmentType: OrderFulfillmentType;
   note: string | null; currencyCode: string; subtotal: Prisma.Decimal; total: Prisma.Decimal; version: number; createdAt: Date; updatedAt: Date;
-  lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal }>;
+  lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal; note?: string | null; kitchenStatus?: string; kitchenVersion?: number; kitchenAcceptedAt?: Date | null; kitchenStartedAt?: Date | null; kitchenReadyAt?: Date | null; kitchenServedAt?: Date | null }>;
   tableId?: string | null; diningVisitId?: string | null; guestName?: string | null;
   table?: { label: string; area: { name: string } } | null;
 }) {
@@ -90,8 +90,24 @@ function snapshot(order: {
     tableId: order.tableId ?? null, diningVisitId: order.diningVisitId ?? null, guestName: order.guestName ?? null,
     tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
-      quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2) })),
+      quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2), note: line.note ?? null,
+      kitchenStatus: line.kitchenStatus ?? "NEW", kitchenVersion: line.kitchenVersion ?? 1,
+      kitchenAcceptedAt: line.kitchenAcceptedAt?.toISOString() ?? null, kitchenStartedAt: line.kitchenStartedAt?.toISOString() ?? null,
+      kitchenReadyAt: line.kitchenReadyAt?.toISOString() ?? null, kitchenServedAt: line.kitchenServedAt?.toISOString() ?? null })),
   };
+}
+
+export async function listKitchenOrders(actor: OrderActor) {
+  const membership = await prisma.membership.findFirst({ where: { id: actor.membershipId, userId: actor.userId, commerceId: actor.commerceId,
+    active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
+  if (!membership || !hasPermission(membership.role, "kitchen.read")) throw new OrderError("Permission insuffisante.", "FORBIDDEN");
+  const orders = await prisma.order.findMany({
+    where: { commerceId: actor.commerceId, deletedAt: null, status: { in: ["CONFIRMED", "IN_PREPARATION", "READY"] },
+      lines: { some: { kitchenStatus: { not: "SERVED" } } } },
+    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } },
+    orderBy: { createdAt: "asc" }, take: 200,
+  });
+  return orders.map(snapshot);
 }
 
 export async function listCommerceOrders(actor: OrderActor) {
@@ -107,7 +123,9 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
   if (mutation.entity !== "order") throw new OrderError("Entité commande attendue.");
   const payloadHash = createHash("sha256").update(JSON.stringify({ entity: mutation.entity, entityId: mutation.entityId,
     operation: mutation.operation, payload: mutation.payload, baseVersion: mutation.baseVersion, localVersion: mutation.localVersion })).digest("hex");
-  return prisma.$transaction(async (tx) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (tx) => {
     await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE', actor.commerceId);
     const prior = await tx.orderMutation.findUnique({ where: { commerceId_idempotencyKey: { commerceId: actor.commerceId, idempotencyKey: mutation.idempotencyKey } } });
     if (prior) {
@@ -145,19 +163,42 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
-      await authorize(tx, actor, "orders.update");
+      if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
+      const updatePayload = mutation.payload as Record<string, JsonValue>;
+      const kitchenMutation = typeof updatePayload.kitchenLineId === "string";
+      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : "orders.update");
       const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
           current: { deleted: false, data: snapshot(current) as unknown as JsonValue } };
       }
-      if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
-      const nextStatus = (mutation.payload as Record<string, JsonValue>).status;
-      if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
-          !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
-      const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
-      await authorize(tx, actor, requiredPermission);
+      if (kitchenMutation) {
+        const line = current.lines.find((candidate) => candidate.id === updatePayload.kitchenLineId);
+        const nextKitchenStatus = updatePayload.kitchenStatus;
+        const allowed: Record<string, readonly string[]> = {
+          NEW: ["ACCEPTED"], ACCEPTED: ["PREPARING"], PREPARING: ["READY"], READY: ["SERVED"], SERVED: [],
+        };
+        if (!line || typeof nextKitchenStatus !== "string" || !(allowed[line.kitchenStatus] ?? []).includes(nextKitchenStatus)) {
+          throw new OrderError("Transition de préparation invalide ou article introuvable.");
+        }
+        const now = new Date();
+        const timestamps = nextKitchenStatus === "ACCEPTED" ? { kitchenAcceptedAt: now } :
+          nextKitchenStatus === "PREPARING" ? { kitchenStartedAt: now } :
+          nextKitchenStatus === "READY" ? { kitchenReadyAt: now } :
+          nextKitchenStatus === "SERVED" ? { kitchenServedAt: now } : {};
+        await tx.orderLine.update({ where: { id: line.id }, data: {
+          kitchenStatus: nextKitchenStatus as "ACCEPTED" | "PREPARING" | "READY" | "SERVED",
+          kitchenVersion: { increment: 1 }, ...timestamps,
+        } });
+        order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
+          include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      } else {
+        const nextStatus = updatePayload.status;
+        if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
+            !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
+        const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
+        await authorize(tx, actor, requiredPermission);
 
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
@@ -223,6 +264,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       }
 
       order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      }
     }
 
     const data = snapshot(order);
@@ -232,7 +274,15 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
     await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "order." + mutation.operation,
       entityType: "order", entityId: order.id, metadata: { orderNumber: order.orderNumber, status: order.status, total: order.total.toFixed(2), currencyCode: order.currencyCode } } });
     return response;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034" && attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+        continue;
+      }
+      throw error;
+    }
+  }
 }
 
 export async function pullCommerceOrderChanges(actor: OrderActor, rawCursor: string | null, limit = 100) {
