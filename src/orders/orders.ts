@@ -60,7 +60,7 @@ function parseInput(payload: JsonValue): OrderInput {
   if (contactName === undefined || phone === undefined || address === undefined || instructions === undefined ||
       (contactName?.length ?? 0) > 120 || (phone?.length ?? 0) > 40 || (address?.length ?? 0) > 500 ||
       (instructions?.length ?? 0) > 1000 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(fee) || new Prisma.Decimal(fee).isNegative() ||
-      (pickupRaw !== null && (!Number.isFinite(Date.parse(pickupRaw)) || new Date(pickupRaw).getTime() < Date.now() - 60000))) throw new OrderError("Les informations de retrait ou de livraison sont invalides.");
+      pickupRaw === undefined || (pickupRaw !== null && (!Number.isFinite(Date.parse(pickupRaw)) || new Date(pickupRaw).getTime() < Date.now() - 60000))) throw new OrderError("Les informations de retrait ou de livraison sont invalides.");
   if (fulfillmentType === "DELIVERY" && (!phone || !address)) throw new OrderError("Une adresse et un téléphone sont obligatoires pour une livraison.");
   if (fulfillmentType === "PICKUP" && !phone) throw new OrderError("Un téléphone est obligatoire pour confirmer le retrait.");
   if (fulfillmentType !== "DELIVERY" && new Prisma.Decimal(fee).gt(0)) throw new OrderError("Les frais ne s’appliquent qu’aux livraisons.");
