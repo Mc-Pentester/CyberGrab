@@ -123,7 +123,9 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
   if (mutation.entity !== "order") throw new OrderError("Entité commande attendue.");
   const payloadHash = createHash("sha256").update(JSON.stringify({ entity: mutation.entity, entityId: mutation.entityId,
     operation: mutation.operation, payload: mutation.payload, baseVersion: mutation.baseVersion, localVersion: mutation.localVersion })).digest("hex");
-  return prisma.$transaction(async (tx) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (tx) => {
     await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE', actor.commerceId);
     const prior = await tx.orderMutation.findUnique({ where: { commerceId_idempotencyKey: { commerceId: actor.commerceId, idempotencyKey: mutation.idempotencyKey } } });
     if (prior) {
@@ -272,7 +274,15 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
     await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "order." + mutation.operation,
       entityType: "order", entityId: order.id, metadata: { orderNumber: order.orderNumber, status: order.status, total: order.total.toFixed(2), currencyCode: order.currencyCode } } });
     return response;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034" && attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+        continue;
+      }
+      throw error;
+    }
+  }
 }
 
 export async function pullCommerceOrderChanges(actor: OrderActor, rawCursor: string | null, limit = 100) {
