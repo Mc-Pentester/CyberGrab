@@ -146,7 +146,7 @@ export async function listCommerceOrders(actor: OrderActor) {
     active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
   if (!membership || !hasPermission(membership.role, "orders.read")) throw new OrderError("Permission insuffisante.", "FORBIDDEN");
   const orders = await prisma.order.findMany({ where: { commerceId: actor.commerceId, deletedAt: null },
-    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } }, orderBy: { createdAt: "desc" }, take: 100 });
+    include: { lines: { orderBy: { createdAt: "asc" } }, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } }, orderBy: { createdAt: "desc" }, take: 100 });
   return orders.map(snapshot);
 }
 
