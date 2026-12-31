@@ -15,7 +15,9 @@ export class OrderError extends Error {
 }
 
 type OrderLineInput = { productId: string; quantity: string };
-type OrderInput = { customerId: string | null; fulfillmentType: OrderFulfillmentType; note: string | null; lines: OrderLineInput[] };
+type OrderInput = { customerId: string | null; fulfillmentType: OrderFulfillmentType; note: string | null; lines: OrderLineInput[];
+  fulfillmentContactName: string | null; fulfillmentPhone: string | null; deliveryAddress: string | null;
+  deliveryInstructions: string | null; pickupAt: Date | null; deliveryFee: string };
 const fulfillmentTypes = new Set(Object.values(OrderFulfillmentType));
 const transitions: Record<OrderStatus, readonly OrderStatus[]> = {
   DRAFT: ["CONFIRMED", "CANCELLED"],
@@ -49,7 +51,22 @@ function parseInput(payload: JsonValue): OrderInput {
     seen.add(productId);
     return { productId, quantity };
   });
-  return { customerId, fulfillmentType: fulfillmentType as OrderFulfillmentType, note, lines };
+  const contactName = value.fulfillmentContactName == null || value.fulfillmentContactName === "" ? null : typeof value.fulfillmentContactName === "string" ? value.fulfillmentContactName.trim() : undefined;
+  const phone = value.fulfillmentPhone == null || value.fulfillmentPhone === "" ? null : typeof value.fulfillmentPhone === "string" ? value.fulfillmentPhone.trim() : undefined;
+  const address = value.deliveryAddress == null || value.deliveryAddress === "" ? null : typeof value.deliveryAddress === "string" ? value.deliveryAddress.trim() : undefined;
+  const instructions = value.deliveryInstructions == null || value.deliveryInstructions === "" ? null : typeof value.deliveryInstructions === "string" ? value.deliveryInstructions.trim() : undefined;
+  const pickupRaw = value.pickupAt == null || value.pickupAt === "" ? null : typeof value.pickupAt === "string" ? value.pickupAt : undefined;
+  const fee = value.deliveryFee == null ? "0" : typeof value.deliveryFee === "string" || typeof value.deliveryFee === "number" ? String(value.deliveryFee) : "";
+  if (contactName === undefined || phone === undefined || address === undefined || instructions === undefined ||
+      (contactName?.length ?? 0) > 120 || (phone?.length ?? 0) > 40 || (address?.length ?? 0) > 500 ||
+      (instructions?.length ?? 0) > 1000 || !/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(fee) || new Prisma.Decimal(fee).isNegative() ||
+      (pickupRaw !== null && (!Number.isFinite(Date.parse(pickupRaw)) || new Date(pickupRaw).getTime() < Date.now() - 60000))) throw new OrderError("Les informations de retrait ou de livraison sont invalides.");
+  if (fulfillmentType === "DELIVERY" && (!phone || !address)) throw new OrderError("Une adresse et un téléphone sont obligatoires pour une livraison.");
+  if (fulfillmentType === "PICKUP" && !phone) throw new OrderError("Un téléphone est obligatoire pour confirmer le retrait.");
+  if (fulfillmentType !== "DELIVERY" && new Prisma.Decimal(fee).gt(0)) throw new OrderError("Les frais ne s’appliquent qu’aux livraisons.");
+  return { customerId, fulfillmentType: fulfillmentType as OrderFulfillmentType, note, lines,
+    fulfillmentContactName: contactName, fulfillmentPhone: phone, deliveryAddress: address,
+    deliveryInstructions: instructions, pickupAt: pickupRaw ? new Date(pickupRaw) : null, deliveryFee: fee };
 }
 
 function cursorSecret(): Buffer {
@@ -81,6 +98,8 @@ function snapshot(order: {
   note: string | null; currencyCode: string; subtotal: Prisma.Decimal; total: Prisma.Decimal; version: number; createdAt: Date; updatedAt: Date;
   lines: Array<{ id: string; productId: string | null; productName: string; sku: string | null; quantity: Prisma.Decimal; unit: string; unitPrice: Prisma.Decimal; lineTotal: Prisma.Decimal; note?: string | null; kitchenStatus?: string; kitchenVersion?: number; kitchenAcceptedAt?: Date | null; kitchenStartedAt?: Date | null; kitchenReadyAt?: Date | null; kitchenServedAt?: Date | null }>;
   tableId?: string | null; diningVisitId?: string | null; guestName?: string | null;
+  fulfillmentContactName?: string | null; fulfillmentPhone?: string | null; deliveryAddress?: string | null;
+  deliveryInstructions?: string | null; pickupAt?: Date | null; deliveryFee?: Prisma.Decimal;
   table?: { label: string; area: { name: string } } | null;
 }) {
   return {
@@ -88,6 +107,9 @@ function snapshot(order: {
     note: order.note, currencyCode: order.currencyCode, subtotal: order.subtotal.toFixed(2), total: order.total.toFixed(2),
     version: order.version, createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(),
     tableId: order.tableId ?? null, diningVisitId: order.diningVisitId ?? null, guestName: order.guestName ?? null,
+    fulfillmentContactName: order.fulfillmentContactName ?? null, fulfillmentPhone: order.fulfillmentPhone ?? null,
+    deliveryAddress: order.deliveryAddress ?? null, deliveryInstructions: order.deliveryInstructions ?? null,
+    pickupAt: order.pickupAt?.toISOString() ?? null, deliveryFee: (order.deliveryFee ?? new Prisma.Decimal(0)).toFixed(2),
     tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
       quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2), note: line.note ?? null,
@@ -158,7 +180,10 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       const orderNumber = "CG-" + Date.now().toString(36).toUpperCase() + "-" + randomBytes(3).toString("hex").toUpperCase();
       const createdOrder = await tx.order.create({ data: { id: mutation.entityId, commerceId: actor.commerceId, orderNumber, customerId: input.customerId,
         status: "DRAFT", fulfillmentType: input.fulfillmentType, note: input.note, currencyCode: [...currencyCodes][0]!,
-        subtotal, total: subtotal, createdBy: actor.userId, version: 1 } });
+        fulfillmentContactName: input.fulfillmentContactName, fulfillmentPhone: input.fulfillmentPhone,
+        deliveryAddress: input.deliveryAddress, deliveryInstructions: input.deliveryInstructions,
+        pickupAt: input.pickupAt, deliveryFee: new Prisma.Decimal(input.deliveryFee),
+        subtotal, total: subtotal.add(new Prisma.Decimal(input.deliveryFee)).toDecimalPlaces(2), createdBy: actor.userId, version: 1 } });
       await tx.orderLine.createMany({ data: lineData.map((line) => ({ ...line, orderId: createdOrder.id })) });
       order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
