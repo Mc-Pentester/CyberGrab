@@ -66,6 +66,59 @@ test("refuse une livraison sans adresse ni téléphone", async () => {
     (error: unknown) => error instanceof OrderError);
 });
 
+test("suit le cycle complet d’un retrait et déduit le stock à la remise", async () => {
+  const { actor, product } = await setup();
+  await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "10.000", version: 1 } });
+  const create = createMutation(randomUUID(), product.id);
+  create.payload = { customerId: null, fulfillmentType: "PICKUP", note: null,
+    fulfillmentPhone: "+509 3700 0000", deliveryFee: "0", lines: [{ productId: product.id, quantity: "2" }] };
+  await applyOrderMutation(actor, "device-pickup", create);
+  const advance = (baseVersion: number, status: string): SyncMutation => ({
+    ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion,
+    localVersion: baseVersion + 1, payload: { status },
+  });
+  await applyOrderMutation(actor, "device-pickup", advance(1, "CONFIRMED"));
+  await applyOrderMutation(actor, "device-pickup", advance(2, "IN_PREPARATION"));
+  await applyOrderMutation(actor, "device-pickup", advance(3, "READY_FOR_PICKUP"));
+  const pickedUp = await applyOrderMutation(actor, "device-pickup", advance(4, "PICKED_UP"));
+  assert.equal(pickedUp.status, "applied");
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
+  assert.equal(order.status, "PICKED_UP");
+  const balance = await prisma.inventoryBalance.findUniqueOrThrow({
+    where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
+  });
+  assert.equal(balance.quantity.toFixed(3), "8.000");
+});
+
+test("suit le cycle complet d’une livraison et refuse les statuts d’un autre mode", async () => {
+  const { actor, product } = await setup();
+  await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "10.000", version: 1 } });
+  const create = createMutation(randomUUID(), product.id);
+  create.payload = { customerId: null, fulfillmentType: "DELIVERY", note: null,
+    fulfillmentPhone: "+509 3700 0000", deliveryAddress: "Rue des Lilas", deliveryFee: "50",
+    lines: [{ productId: product.id, quantity: "2" }] };
+  await applyOrderMutation(actor, "device-delivery", create);
+  const advance = (baseVersion: number, status: string): SyncMutation => ({
+    ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion,
+    localVersion: baseVersion + 1, payload: { status },
+  });
+  await applyOrderMutation(actor, "device-delivery", advance(1, "CONFIRMED"));
+  await assert.rejects(applyOrderMutation(actor, "device-delivery", advance(2, "READY_FOR_PICKUP")),
+    (error: unknown) => error instanceof OrderError);
+  await applyOrderMutation(actor, "device-delivery", advance(2, "IN_PREPARATION"));
+  await applyOrderMutation(actor, "device-delivery", advance(3, "READY_FOR_DELIVERY"));
+  await applyOrderMutation(actor, "device-delivery", advance(4, "OUT_FOR_DELIVERY"));
+  const delivered = await applyOrderMutation(actor, "device-delivery", advance(5, "DELIVERED"));
+  assert.equal(delivered.status, "applied");
+  const order = await prisma.order.findUniqueOrThrow({ where: { id: create.entityId } });
+  assert.equal(order.status, "DELIVERED");
+  assert.equal(order.total.toFixed(2), "75.00");
+  const balance = await prisma.inventoryBalance.findUniqueOrThrow({
+    where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
+  });
+  assert.equal(balance.quantity.toFixed(3), "8.000");
+});
+
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
   const { actor, product } = await setup();
   const mutation = createMutation(randomUUID(), product.id);
