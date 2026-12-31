@@ -106,6 +106,7 @@ function snapshot(order: {
   fulfillmentContactName?: string | null; fulfillmentPhone?: string | null; deliveryAddress?: string | null;
   deliveryInstructions?: string | null; pickupAt?: Date | null; deliveryFee?: Prisma.Decimal;
   table?: { label: string; area: { name: string } } | null;
+  payments?: Array<{ id: string; method: PaymentMethod; amount: Prisma.Decimal; currencyCode: string; reference: string | null; status: string; createdAt: Date; refunds: Array<{ amount: Prisma.Decimal }> }>;
 }) {
   return {
     id: order.id, orderNumber: order.orderNumber, customerId: order.customerId, status: order.status, fulfillmentType: order.fulfillmentType,
@@ -116,6 +117,9 @@ function snapshot(order: {
     deliveryAddress: order.deliveryAddress ?? null, deliveryInstructions: order.deliveryInstructions ?? null,
     pickupAt: order.pickupAt?.toISOString() ?? null, deliveryFee: (order.deliveryFee ?? new Prisma.Decimal(0)).toFixed(2),
     tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
+    payments: (order.payments ?? []).map((payment) => ({ id: payment.id, method: payment.method, amount: payment.amount.toFixed(2), currencyCode: payment.currencyCode, reference: payment.reference, status: payment.status, createdAt: payment.createdAt.toISOString(), refundedAmount: payment.refunds.reduce((sum, refund) => sum.add(refund.amount), new Prisma.Decimal(0)).toFixed(2) })),
+    paidAmount: (order.payments ?? []).filter((payment) => payment.status === "CAPTURED").reduce((sum, payment) => sum.add(payment.amount.sub(payment.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0)).toFixed(2),
+    balanceDue: order.total.sub((order.payments ?? []).filter((payment) => payment.status === "CAPTURED").reduce((sum, payment) => sum.add(payment.amount.sub(payment.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0))).toFixed(2),
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
       quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2), note: line.note ?? null,
       kitchenStatus: line.kitchenStatus ?? "NEW", kitchenVersion: line.kitchenVersion ?? 1,
