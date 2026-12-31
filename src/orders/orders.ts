@@ -21,9 +21,14 @@ type OrderInput = { customerId: string | null; fulfillmentType: OrderFulfillment
 const fulfillmentTypes = new Set(Object.values(OrderFulfillmentType));
 const transitions: Record<OrderStatus, readonly OrderStatus[]> = {
   DRAFT: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["IN_PREPARATION", "READY", "COMPLETED", "CANCELLED"],
-  IN_PREPARATION: ["READY", "CANCELLED"],
+  CONFIRMED: ["IN_PREPARATION", "READY", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
+  IN_PREPARATION: ["READY", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "CANCELLED"],
   READY: ["COMPLETED", "CANCELLED"],
+  READY_FOR_PICKUP: ["PICKED_UP", "CANCELLED"],
+  PICKED_UP: [],
+  READY_FOR_DELIVERY: ["OUT_FOR_DELIVERY", "CANCELLED"],
+  OUT_FOR_DELIVERY: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
   COMPLETED: [],
   CANCELLED: [],
 };
@@ -222,12 +227,20 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         const nextStatus = updatePayload.status;
         if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
             !transitions[current.status].includes(nextStatus as OrderStatus)) throw new OrderError("Cette transition de statut n’est pas autorisée.");
+        const pickupStatuses = new Set(["READY_FOR_PICKUP", "PICKED_UP"]);
+        const deliveryStatuses = new Set(["READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED"]);
+        if ((pickupStatuses.has(nextStatus) && current.fulfillmentType !== "PICKUP") ||
+            (deliveryStatuses.has(nextStatus) && current.fulfillmentType !== "DELIVERY") ||
+            (current.fulfillmentType === "PICKUP" && (nextStatus === "READY" || nextStatus === "COMPLETED")) ||
+            (current.fulfillmentType === "DELIVERY" && (nextStatus === "READY" || nextStatus === "COMPLETED"))) {
+          throw new OrderError("Ce statut ne correspond pas au mode de retrait ou de livraison de la commande.");
+        }
         const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
         await authorize(tx, actor, requiredPermission);
 
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
-      if (nextStatus === "COMPLETED") {
+      if (["COMPLETED", "PICKED_UP", "DELIVERED"].includes(nextStatus)) {
         const trackedProductIds = [...new Set(current.lines.filter((line) => line.productId !== null).map((line) => line.productId!))];
         const trackedProducts = await tx.product.findMany({
           where: { commerceId: actor.commerceId, id: { in: trackedProductIds }, kind: "GOODS", trackInventory: true },
