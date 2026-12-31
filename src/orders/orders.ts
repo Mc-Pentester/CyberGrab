@@ -202,6 +202,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       const kitchenMutation = typeof updatePayload.kitchenLineId === "string";
       const paymentMutation = updatePayload.payment !== undefined;
       const refundMutation = updatePayload.refund !== undefined;
+      if (paymentMutation && refundMutation) throw new OrderError("Une mutation financière ne peut contenir qu’une seule opération.");
       await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : paymentMutation ? "payments.create" : refundMutation ? "payments.refund" : "orders.update");
       const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
@@ -210,7 +211,9 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           current: { deleted: false, data: snapshot(current) as unknown as JsonValue } };
       }
       if (paymentMutation || refundMutation) {
-        if (current.status === "CANCELLED" || ["COMPLETED", "PICKED_UP", "DELIVERED"].includes(current.status)) throw new OrderError("Commande clôturée ou annulée : opération financière impossible.");
+        if (paymentMutation && (current.status === "CANCELLED" || ["COMPLETED", "PICKED_UP", "DELIVERED"].includes(current.status))) {
+          throw new OrderError("Impossible d’encaisser une commande clôturée ou annulée.");
+        }
         const paymentRows = await tx.payment.findMany({ where: { commerceId: actor.commerceId, orderId: current.id, status: "CAPTURED" }, include: { refunds: true } });
         const netPaid = paymentRows.reduce((sum, p) => sum.add(p.amount.sub(p.refunds.reduce((r, x) => r.add(x.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0));
         if (paymentMutation) {
