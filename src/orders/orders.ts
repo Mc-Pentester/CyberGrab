@@ -135,7 +135,7 @@ export async function listKitchenOrders(actor: OrderActor) {
   const orders = await prisma.order.findMany({
     where: { commerceId: actor.commerceId, deletedAt: null, status: { in: ["CONFIRMED", "IN_PREPARATION", "READY"] },
       lines: { some: { kitchenStatus: { not: "SERVED" } } } },
-    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } },
+    include: { lines: { orderBy: { createdAt: "asc" } }, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } },
     orderBy: { createdAt: "asc" }, take: 200,
   });
   return orders.map(snapshot);
@@ -203,7 +203,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       const paymentMutation = updatePayload.payment !== undefined;
       const refundMutation = updatePayload.refund !== undefined;
       await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : paymentMutation ? "payments.create" : refundMutation ? "payments.refund" : "orders.update");
-      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
@@ -246,7 +246,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
             metadata: { orderNumber: current.orderNumber, paymentId, amount: amount.toFixed(2), currencyCode: current.currencyCode, reason } } });
         }
         order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
-          include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+          include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       } else if (kitchenMutation) {
         const line = current.lines.find((candidate) => candidate.id === updatePayload.kitchenLineId);
         const nextKitchenStatus = updatePayload.kitchenStatus;
@@ -266,7 +266,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           kitchenVersion: { increment: 1 }, ...timestamps,
         } });
         order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
-          include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+          include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       } else {
         const nextStatus = updatePayload.status;
         if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
@@ -350,7 +350,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         }
       }
 
-      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       }
     }
 
