@@ -48,6 +48,11 @@ enum OrderStatus {
   CONFIRMED
   IN_PREPARATION
   READY
+  READY_FOR_PICKUP
+  PICKED_UP
+  READY_FOR_DELIVERY
+  OUT_FOR_DELIVERY
+  DELIVERED
   COMPLETED
   CANCELLED
 }
@@ -405,6 +410,12 @@ model Order {
   tableId         String?              @map("table_id")
   diningVisitId   String?              @map("dining_visit_id")
   guestName       String?              @map("guest_name") @db.VarChar(80)
+  fulfillmentContactName String?       @map("fulfillment_contact_name") @db.VarChar(120)
+  fulfillmentPhone String?             @map("fulfillment_phone") @db.VarChar(40)
+  deliveryAddress String?               @map("delivery_address") @db.VarChar(500)
+  deliveryInstructions String?          @map("delivery_instructions") @db.VarChar(1000)
+  pickupAt        DateTime?             @map("pickup_at")
+  deliveryFee     Decimal               @default(0) @map("delivery_fee") @db.Decimal(12, 2)
   table           DiningTable?         @relation(fields: [commerceId, tableId], references: [commerceId, id], onDelete: Restrict)
   diningVisit     DiningVisit?         @relation(fields: [commerceId, diningVisitId], references: [commerceId, id], onDelete: Restrict)
 
