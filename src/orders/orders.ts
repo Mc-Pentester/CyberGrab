@@ -59,7 +59,7 @@ function parseInput(payload: JsonValue): OrderInput {
   const fee = value.deliveryFee == null ? "0" : typeof value.deliveryFee === "string" || typeof value.deliveryFee === "number" ? String(value.deliveryFee) : "";
   if (contactName === undefined || phone === undefined || address === undefined || instructions === undefined ||
       (contactName?.length ?? 0) > 120 || (phone?.length ?? 0) > 40 || (address?.length ?? 0) > 500 ||
-      (instructions?.length ?? 0) > 1000 || !/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(fee) || new Prisma.Decimal(fee).isNegative() ||
+      (instructions?.length ?? 0) > 1000 || !/^\d{1,10}(?:\.\d{1,2})?$/.test(fee) || new Prisma.Decimal(fee).isNegative() ||
       (pickupRaw !== null && (!Number.isFinite(Date.parse(pickupRaw)) || new Date(pickupRaw).getTime() < Date.now() - 60000))) throw new OrderError("Les informations de retrait ou de livraison sont invalides.");
   if (fulfillmentType === "DELIVERY" && (!phone || !address)) throw new OrderError("Une adresse et un téléphone sont obligatoires pour une livraison.");
   if (fulfillmentType === "PICKUP" && !phone) throw new OrderError("Un téléphone est obligatoire pour confirmer le retrait.");
