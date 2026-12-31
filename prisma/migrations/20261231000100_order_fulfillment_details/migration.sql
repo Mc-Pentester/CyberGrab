@@ -8,10 +8,7 @@ ALTER TABLE "orders"
 
 ALTER TABLE "orders"
   ADD CONSTRAINT "orders_delivery_details_check"
-  CHECK (
-    ("fulfillment_type" <> 'DELIVERY' OR ("delivery_address" IS NOT NULL AND "fulfillment_phone" IS NOT NULL))
-    AND ("delivery_fee" >= 0)
-  );
+  CHECK ("delivery_fee" >= 0);
 
 CREATE INDEX "orders_commerce_id_fulfillment_type_status_created_at_idx"
   ON "orders"("commerce_id", "fulfillment_type", "status", "created_at");
