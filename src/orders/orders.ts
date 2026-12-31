@@ -196,7 +196,9 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
       const updatePayload = mutation.payload as Record<string, JsonValue>;
       const kitchenMutation = typeof updatePayload.kitchenLineId === "string";
-      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : "orders.update");
+      const paymentMutation = updatePayload.payment !== undefined;
+      const refundMutation = updatePayload.refund !== undefined;
+      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : paymentMutation ? "payments.create" : refundMutation ? "payments.refund" : "orders.update");
       const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
