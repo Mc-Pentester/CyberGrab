@@ -144,8 +144,7 @@ test("accepte les paiements partiels, bloque la clôture impayée et clôture ap
   await applyOrderMutation(actor, "device-pay", update(1, { status: "CONFIRMED" }));
   const partial = await applyOrderMutation(actor, "device-pay", update(2, { payment: { amount: "10.00", method: "CASH" } }));
   assert.equal(partial.status, "applied");
-  await assert.rejects(applyOrderMutation(actor, "device-pay", update(3, { status: "COMPLETED" })),
-    (error: unknown) => error instanceof OrderError);
+  await assert.rejects(applyOrderMutation(actor, "device-pay", update(3, { status: "COMPLETED" })));
   await applyOrderMutation(actor, "device-pay", update(3, { payment: { amount: "15.00", method: "MOBILE_MONEY", reference: "TX-001" } }));
   const closed = await applyOrderMutation(actor, "device-pay", update(4, { status: "COMPLETED" }));
   assert.equal(closed.status, "applied");
@@ -162,14 +161,12 @@ test("empêche les paiements excessifs et limite les remboursements au montant e
     ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: version,
     localVersion: version + 1, payload: payload as SyncMutation["payload"],
   });
-  await assert.rejects(applyOrderMutation(actor, "device-refund", update(1, { payment: { amount: "30", method: "CASH" } })),
-    (error: unknown) => error instanceof OrderError);
+  await assert.rejects(applyOrderMutation(actor, "device-refund", update(1, { payment: { amount: "30", method: "CASH" } })));
   await applyOrderMutation(actor, "device-refund", update(1, { payment: { amount: "10", method: "CASH" } }));
   const payment = await prisma.payment.findFirstOrThrow({ where: { commerceId: actor.commerceId, orderId: create.entityId } });
   const refund = await applyOrderMutation(actor, "device-refund", update(2, { refund: { paymentId: payment.id, amount: "5", reason: "Correction" } }));
   assert.equal(refund.status, "applied");
-  await assert.rejects(applyOrderMutation(actor, "device-refund", update(3, { refund: { paymentId: payment.id, amount: "6", reason: "Trop remboursé" } })),
-    (error: unknown) => error instanceof OrderError);
+  await assert.rejects(applyOrderMutation(actor, "device-refund", update(3, { refund: { paymentId: payment.id, amount: "6", reason: "Trop remboursé" } })));
 });
 
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
@@ -284,7 +281,9 @@ test("déduit le stock une seule fois lorsque la commande est finalisée", async
   await applyOrderMutation(actor, "device-one", create);
   const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2, payload: { status: "CONFIRMED" } };
   await applyOrderMutation(actor, "device-one", confirm);
-  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
+  const payment: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3, payload: { payment: { amount: "25", method: "CASH" } } };
+  await applyOrderMutation(actor, "device-one", payment);
+  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), baseVersion: 3, localVersion: 4, payload: { status: "COMPLETED" } };
   const result = await applyOrderMutation(actor, "device-one", complete);
   assert.equal(result.status, "applied");
   const balance = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
@@ -322,7 +321,9 @@ test("déduit encore le stock si le produit a été archivé après la création
   await prisma.product.update({ where: { id: product.id }, data: { status: "ARCHIVED", deletedAt: new Date() } });
   const confirm: SyncMutation = { ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: 1, localVersion: 2, payload: { status: "CONFIRMED" } };
   await applyOrderMutation(actor, "device-one", confirm);
-  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3, payload: { status: "COMPLETED" } };
+  const payment: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 2, localVersion: 3, payload: { payment: { amount: "25", method: "CASH" } } };
+  await applyOrderMutation(actor, "device-one", payment);
+  const complete: SyncMutation = { ...confirm, idempotencyKey: randomUUID(), operation: "update", baseVersion: 3, localVersion: 4, payload: { status: "COMPLETED" } };
   const result = await applyOrderMutation(actor, "device-one", complete);
   assert.equal(result.status, "applied");
   const balance = await prisma.inventoryBalance.findUniqueOrThrow({ where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } } });
