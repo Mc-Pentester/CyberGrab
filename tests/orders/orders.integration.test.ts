@@ -66,6 +66,20 @@ test("refuse une livraison sans adresse ni téléphone", async () => {
     (error: unknown) => error instanceof OrderError);
 });
 
+test("accepte une heure de retrait passée après une synchronisation hors ligne différée", async () => {
+  const { actor, product } = await setup();
+  const mutation = createMutation(randomUUID(), product.id);
+  mutation.payload = {
+    customerId: null, fulfillmentType: "PICKUP", note: null,
+    fulfillmentPhone: "+509 3700 0000", pickupAt: "2020-01-01T12:00:00.000Z",
+    deliveryFee: "0", lines: [{ productId: product.id, quantity: "1" }],
+  };
+  const result = await applyOrderMutation(actor, "device-pickup-offline", mutation);
+  assert.equal(result.status, "applied");
+  const orders = await listCommerceOrders(actor);
+  assert.equal(orders[0]?.pickupAt, "2020-01-01T12:00:00.000Z");
+});
+
 test("suit le cycle complet d’un retrait et déduit le stock à la remise", async () => {
   const { actor, product } = await setup();
   await prisma.inventoryBalance.create({ data: { commerceId: actor.commerceId, productId: product.id, quantity: "10.000", version: 1 } });
