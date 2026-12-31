@@ -38,6 +38,34 @@ function createMutation(id: string, productId: string, key = randomUUID()): Sync
       lines: [{ productId, quantity: "2" }] } };
 }
 
+test("enregistre les coordonnées de livraison et ajoute les frais au total", async () => {
+  const { actor, product } = await setup();
+  const mutation = createMutation(randomUUID(), product.id);
+  mutation.payload = {
+    customerId: null, fulfillmentType: "DELIVERY", note: null,
+    fulfillmentContactName: "Client test", fulfillmentPhone: "+509 3700 0000",
+    deliveryAddress: "Rue des Lilas, Pétion-Ville", deliveryInstructions: "Appeler à l’arrivée",
+    deliveryFee: "150.00", lines: [{ productId: product.id, quantity: "2" }],
+  };
+  const result = await applyOrderMutation(actor, "device-delivery", mutation);
+  assert.equal(result.status, "applied");
+  const orders = await listCommerceOrders(actor);
+  assert.equal(orders[0]?.fulfillmentType, "DELIVERY");
+  assert.equal(orders[0]?.fulfillmentPhone, "+509 3700 0000");
+  assert.equal(orders[0]?.deliveryAddress, "Rue des Lilas, Pétion-Ville");
+  assert.equal(orders[0]?.deliveryFee, "150.00");
+  assert.equal(orders[0]?.total, "175.00");
+});
+
+test("refuse une livraison sans adresse ni téléphone", async () => {
+  const { actor, product } = await setup();
+  const mutation = createMutation(randomUUID(), product.id);
+  mutation.payload = { customerId: null, fulfillmentType: "DELIVERY", note: null,
+    deliveryFee: "0", lines: [{ productId: product.id, quantity: "1" }] };
+  await assert.rejects(applyOrderMutation(actor, "device-delivery", mutation),
+    (error: unknown) => error instanceof OrderError);
+});
+
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
   const { actor, product } = await setup();
   const mutation = createMutation(randomUUID(), product.id);
