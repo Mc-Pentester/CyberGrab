@@ -95,6 +95,9 @@ jobs:
       - name: Tester les réceptions d’approvisionnement et l’idempotence du stock
         run: npm run test:inventory:purchasing
 
+      - name: Tester les factures fournisseurs, paiements et mouvements de trésorerie
+        run: npm run test:finance:suppliers
+
       - name: Vérifier ESLint
         run: npm run lint
 
