@@ -6,7 +6,7 @@ import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutbox
 import type { JsonValue, LocalRecord, OutboxJob } from "@/src/offline/types";
 type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;minimumStock?:string;lowStock?:boolean;updatedAt:string};
 type Movement={id:string;productName:string;type:string;quantityDelta:string;quantityAfter:string;reason:string;createdAt:string;unit:string};
-type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-"|"COUNT";
+type MovementType="RECEIPT"|"ISSUE"|"WASTE"|"ADJUSTMENT+"|"ADJUSTMENT-"|"COUNT";
 type Draft={productId:string;type:MovementType;quantity:string;reason:string;reference:string};
 function stockFromRecord(record:LocalRecord):Stock|null{
  if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
@@ -18,6 +18,7 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
  const [draft,setDraft]=useState<Draft>({productId:"",type:"RECEIPT",quantity:"",reason:"",reference:""});
  const [pending,setPending]=useState(0),[conflicts,setConflicts]=useState<OutboxJob[]>([]),[history,setHistory]=useState<Movement[]>([]);
  const [online,setOnline]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+ const [thresholdDrafts,setThresholdDrafts]=useState<Record<string,string>>({});
  const refresh=useCallback(async(database:IDBDatabase)=>{
   const records=await listLocalRecords(database,"inventory-adjustment");
   setItems(records.filter(r=>!r.deleted).map(stockFromRecord).filter((x):x is Stock=>x!==null).sort((a,b)=>a.productName.localeCompare(b.productName)));
@@ -135,6 +136,13 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   })().catch((e:unknown)=>setError(e instanceof Error?e.message:"Stock indisponible."));
   return()=>{active=false;window.removeEventListener("online",onNetwork);window.removeEventListener("offline",onNetwork);};
  },[commerceId,refresh,sync]);
+ async function saveThreshold(productId:string){
+  if(!canAdjust)return;setError("");setMessage("");const item=items.find(x=>x.productId===productId);const minimumStock=thresholdDrafts[productId]??item?.minimumStock??"0";
+  if(!item||!/^[0-9]{1,11}(?:\.[0-9]{1,3})?$/.test(minimumStock)||Number(minimumStock)<0){setError("Seuil de stock invalide.");return;}
+  try{const response=await fetch("/api/inventory/threshold",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,minimumStock})});const body=await response.json() as {error?:string};if(!response.ok)throw new Error(body.error??"Mise à jour du seuil impossible.");
+   const updated={...item,minimumStock,lowStock:Number(item.quantity)<=Number(minimumStock)};const tx=db!.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);tx.objectStore(RECORDS_STORE).put({id:productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:updated} satisfies LocalRecord);await done;await refresh(db!);setMessage("Seuil d’alerte mis à jour.");
+  }catch(cause){setError(cause instanceof Error?cause.message:"Mise à jour impossible.");}
+ }
  async function discardConflict(job:OutboxJob){
   if(!db||job.status!=="conflict"||!window.confirm("Ce mouvement n'a pas été appliqué. Voulez-vous l'ignorer définitivement après vérification ?"))return;
   const tx=db.transaction(["outbox",RECORDS_STORE],"readwrite"),done=transactionDone(tx);
@@ -146,11 +154,11 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   event.preventDefault();if(!db||!canAdjust)return;setError("");setMessage("");
   const item=items.find(x=>x.productId===draft.productId);if(!item){setError("Sélectionnez un produit.");return;}
   const amount=Number(draft.quantity);if(!Number.isFinite(amount)||amount<0||(draft.type!=="COUNT"&&amount===0)||!/^\d{1,11}(?:\.\d{1,3})?$/.test(draft.quantity)){setError("Quantité invalide.");return;}
-  const delta=draft.type==="COUNT"?amount-Number(item.quantity):draft.type==="ISSUE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(draft.type==="COUNT"&&amount<0){setError("La quantité comptée doit être positive ou nulle.");return;}if(delta===0){setMessage("Aucun écart constaté : aucun mouvement nécessaire.");return;}if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
+  const delta=draft.type==="COUNT"?amount-Number(item.quantity):draft.type==="ISSUE"||draft.type==="WASTE"||draft.type==="ADJUSTMENT-"?-amount:amount;if(draft.type==="COUNT"&&amount<0){setError("La quantité comptée doit être positive ou nulle.");return;}if(delta===0){setMessage("Aucun écart constaté : aucun mouvement nécessaire.");return;}if(Number(item.quantity)+delta<0){setError("Stock insuffisant.");return;}
   try{
    const movementId=crypto.randomUUID();
    await enqueueLocalMutation(db,commerceId,{entity:"inventory-adjustment",entityId:movementId,operation:"create",baseVersion:item.version,
-    payload:{productId:item.productId,type:draft.type==="COUNT"?"COUNT":draft.type==="ISSUE"?"ISSUE":draft.type==="RECEIPT"?"RECEIPT":"ADJUSTMENT",quantityDelta:delta.toFixed(3),reason:draft.reason.trim(),reference:draft.reference.trim()||null}});
+    payload:{productId:item.productId,type:draft.type==="COUNT"?"COUNT":draft.type==="ISSUE"||draft.type==="WASTE"?"ISSUE":draft.type==="RECEIPT"?"RECEIPT":"ADJUSTMENT",quantityDelta:delta.toFixed(3),reason:(draft.type==="WASTE"?"Perte : ":"")+draft.reason.trim(),reference:draft.reference.trim()||null}});
    const tx=db.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);
    tx.objectStore(RECORDS_STORE).put({id:item.productId,commerceId,entity:"inventory-adjustment",version:item.version+1,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:true,deleted:false,
     data:{...item,quantity:(Number(item.quantity)+delta).toFixed(3),version:item.version+1}} satisfies LocalRecord);
@@ -163,14 +171,14 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   {error?<p role="alert" className="form-error">{error}</p>:null}{message?<p role="status" className="form-success">{message}</p>:null}
   {canAdjust?<form className="inventory-form" onSubmit={submit}><h2>Enregistrer un mouvement</h2>
    <label>Produit<select required value={draft.productId} onChange={e=>setDraft({...draft,productId:e.target.value})}><option value="">Choisir un produit</option>{items.map(i=><option key={i.productId} value={i.productId}>{i.productName}{i.sku?" · "+i.sku:""}</option>)}</select></label>
-   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Entrée</option><option value="ISSUE">Sortie</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option>{canCount?<option value="COUNT">Inventaire physique (quantité réelle)</option>:null}</select></label>
+   <label>Type<select value={draft.type} onChange={e=>setDraft({...draft,type:e.target.value as MovementType})}><option value="RECEIPT">Approvisionnement / entrée</option><option value="ISSUE">Sortie de stock</option><option value="WASTE">Perte / gaspillage</option><option value="ADJUSTMENT+">Ajustement positif</option><option value="ADJUSTMENT-">Ajustement négatif</option>{canCount?<option value="COUNT">Inventaire physique (quantité réelle)</option>:null}</select></label>
    <label>{draft.type==="COUNT"?"Quantité comptée":"Quantité"}<input required inputMode="decimal" pattern="\d+(\.\d{1,3})?" value={draft.quantity} onChange={e=>setDraft({...draft,quantity:e.target.value})}/></label>
    <label>Motif<input required maxLength={500} value={draft.reason} onChange={e=>setDraft({...draft,reason:e.target.value})}/></label>
-   <label>Référence (facultatif)<input maxLength={120} value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/></label>
+   <label>{draft.type==="RECEIPT"?"Fournisseur / facture / bon (facultatif)":"Référence (facultatif)"}<input maxLength={120} value={draft.reference} onChange={e=>setDraft({...draft,reference:e.target.value})}/></label>
    <button className="button button--primary" type="submit">Enregistrer le mouvement</button>
   </form>:null}
   <h2>État du stock</h2>
-  {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><strong>{i.quantity} {i.unit}{i.lowStock?<small className="inventory-alert"> · Stock bas (seuil {i.minimumStock} {i.unit})</small>:null}</strong></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
+  {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><div className="inventory-row__stock"><strong>{i.quantity} {i.unit}{i.lowStock?<small className="inventory-alert"> · Stock bas (seuil {i.minimumStock} {i.unit})</small>:null}</strong>{canAdjust?<div className="inventory-threshold"><label className="sr-only" htmlFor={"threshold-"+i.productId}>Seuil d’alerte pour {i.productName}</label><input id={"threshold-"+i.productId} aria-label={"Seuil d’alerte pour "+i.productName} inputMode="decimal" value={thresholdDrafts[i.productId]??i.minimumStock??"0"} onChange={e=>setThresholdDrafts(current=>({...current,[i.productId]:e.target.value}))}/><button className="button button--secondary" type="button" onClick={()=>void saveThreshold(i.productId)}>Seuil</button></div>:null}</div></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
   <h2>Historique récent</h2>
   {history.length?<div className="inventory-list">{history.map(m=><article className="inventory-row" key={m.id}><div><strong>{m.productName} · {m.type}</strong><small>{m.reason} · {new Date(m.createdAt).toLocaleString("fr-FR")}</small></div><strong>{m.quantityDelta} {m.unit}</strong></article>)}</div>:<p>Aucun mouvement synchronisé pour le moment.</p>}
   {conflicts.length?<div role="alert"><h3>Mouvements à vérifier</h3><p>Ces mouvements n’ont pas été appliqués. Vérifiez le stock courant, puis créez un nouveau mouvement si nécessaire. Vous pouvez ensuite ignorer chaque demande non appliquée.</p>
