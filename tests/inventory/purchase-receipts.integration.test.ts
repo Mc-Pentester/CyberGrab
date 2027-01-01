@@ -16,6 +16,7 @@ async function setup(label: string) {
     email: suffix + "@purchase.test", displayName: "Test approvisionnement", passwordHash: "not-used"
   } });
   userIds.push(user.id);
+  const membership = await prisma.membership.create({ data: { commerceId: commerce.id, userId: user.id, role: "OWNER" } });
   const product = await prisma.product.create({ data: {
     commerceId: commerce.id, name: "Farine", sku: "FAR-" + suffix.slice(0, 8),
     unit: "kg", price: "10.00", currencyCode: "HTG", trackInventory: true
@@ -27,7 +28,7 @@ async function setup(label: string) {
     lines: { create: { id: randomUUID(), commerceId: commerce.id, productId: product.id, orderedQuantity: "10.000", unitCost: "125.5000" } }
   }, include: { lines: true } });
   return {
-    actor: { userId: user.id, commerceId: commerce.id },
+    actor: { userId: user.id, commerceId: commerce.id, membershipId: membership.id },
     commerceId: commerce.id, productId: product.id, orderId: order.id, lineId: order.lines[0]!.id
   };
 }
