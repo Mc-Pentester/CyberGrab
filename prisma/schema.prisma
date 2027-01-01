@@ -102,6 +102,14 @@ enum DiningServiceRequestStatus {
   RESOLVED
 }
 
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
 model Commerce {
   id          String          @id @default(cuid())
   name        String
@@ -133,6 +141,11 @@ model Commerce {
   diningVisits DiningVisit[]
   diningServiceRequests DiningServiceRequest[]
   diningGuestMutations DiningGuestMutation[]
+  suppliers Supplier[]
+  purchaseOrders PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
+  purchaseOrderReceipts PurchaseOrderReceipt[]
+  purchaseOrderReceiptLines PurchaseOrderReceiptLine[]
 
   @@map("commerces")
 }
@@ -261,6 +274,8 @@ model Product {
   orderLines OrderLine[]
   recipe Recipe?
   recipeIngredients RecipeIngredient[]
+  purchaseOrderLines PurchaseOrderLine[]
+  purchaseOrderReceiptLines PurchaseOrderReceiptLine[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, sku])
@@ -711,4 +726,111 @@ model PaymentRefund {
   @@unique([commerceId, id])
   @@index([commerceId, paymentId, createdAt])
   @@map("payment_refunds")
+}
+
+
+model Supplier {
+  id          String   @id
+  commerceId  String   @map("commerce_id")
+  name        String   @db.VarChar(160)
+  contactName String?  @map("contact_name") @db.VarChar(120)
+  email       String?  @db.VarChar(254)
+  phone       String?  @db.VarChar(40)
+  address     String?  @db.VarChar(500)
+  notes       String?  @db.VarChar(1000)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, name])
+  @@index([commerceId, isActive, name])
+  @@map("suppliers")
+}
+
+model PurchaseOrder {
+  id          String             @id
+  commerceId  String             @map("commerce_id")
+  supplierId  String             @map("supplier_id")
+  orderNumber String             @map("order_number") @db.VarChar(40)
+  status      PurchaseOrderStatus @default(DRAFT)
+  currencyCode String            @map("currency_code") @db.VarChar(3)
+  notes       String?            @db.VarChar(1000)
+  orderedAt   DateTime?          @map("ordered_at")
+  expectedAt  DateTime?          @map("expected_at")
+  receivedAt  DateTime?          @map("received_at")
+  createdBy   String             @map("created_by")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  commerce    Commerce           @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  supplier    Supplier           @relation(fields: [commerceId, supplierId], references: [commerceId, id], onDelete: Restrict)
+  lines       PurchaseOrderLine[]
+  receipts    PurchaseOrderReceipt[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, orderNumber])
+  @@index([commerceId, status, createdAt])
+  @@index([commerceId, supplierId, createdAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id              String        @id
+  commerceId      String        @map("commerce_id")
+  purchaseOrderId String        @map("purchase_order_id")
+  productId       String        @map("product_id")
+  orderedQuantity Decimal       @map("ordered_quantity") @db.Decimal(14, 3)
+  receivedQuantity Decimal      @default(0) @map("received_quantity") @db.Decimal(14, 3)
+  unitCost        Decimal       @map("unit_cost") @db.Decimal(12, 4)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  commerce        Commerce      @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder @relation(fields: [commerceId, purchaseOrderId], references: [commerceId, id], onDelete: Cascade)
+  product         Product       @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
+  receiptLines    PurchaseOrderReceiptLine[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, purchaseOrderId, productId])
+  @@index([commerceId, productId])
+  @@map("purchase_order_lines")
+}
+
+
+model PurchaseOrderReceipt {
+  id             String   @id
+  commerceId     String   @map("commerce_id")
+  purchaseOrderId String  @map("purchase_order_id")
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  payloadHash    String   @map("payload_hash") @db.VarChar(64)
+  receivedBy     String   @map("received_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  purchaseOrder  PurchaseOrder @relation(fields: [commerceId, purchaseOrderId], references: [commerceId, id], onDelete: Cascade)
+  lines          PurchaseOrderReceiptLine[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, idempotencyKey])
+  @@index([commerceId, purchaseOrderId, createdAt])
+  @@map("purchase_order_receipts")
+}
+
+model PurchaseOrderReceiptLine {
+  id                  String   @id
+  commerceId          String   @map("commerce_id")
+  receiptId           String   @map("receipt_id")
+  purchaseOrderLineId String   @map("purchase_order_line_id")
+  productId           String   @map("product_id")
+  quantity            Decimal  @db.Decimal(14, 3)
+  unitCost            Decimal  @map("unit_cost") @db.Decimal(12, 4)
+  createdAt           DateTime @default(now()) @map("created_at")
+  commerce            Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  receipt             PurchaseOrderReceipt @relation(fields: [commerceId, receiptId], references: [commerceId, id], onDelete: Cascade)
+  purchaseOrderLine   PurchaseOrderLine @relation(fields: [commerceId, purchaseOrderLineId], references: [commerceId, id], onDelete: Restrict)
+  product             Product @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, receiptId, purchaseOrderLineId])
+  @@index([commerceId, productId, createdAt])
+  @@map("purchase_order_receipt_lines")
 }
