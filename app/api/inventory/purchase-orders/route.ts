@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       const orderNumber = "BC-" + String(next).padStart(6, "0");
       const created = await tx.purchaseOrder.create({ data: { id: randomUUID(), commerceId: session.commerce.id, supplierId, orderNumber,
         status: "ORDERED", currencyCode, notes, expectedAt, orderedAt: new Date(), createdBy: session.user.id,
-        lines: { create: lines.map(line => ({ id: randomUUID(), commerceId: session.commerce.id, productId: line.productId,
+        lines: { create: lines.map(line => ({ id: randomUUID(), productId: line.productId,
           orderedQuantity: line.quantity, unitCost: line.unitCost })) } },
         include: { supplier: { select: { id: true, name: true } }, lines: { include: { product: { select: { id: true, name: true, unit: true } } } } } });
       await tx.auditLog.create({ data: { commerceId: session.commerce.id, actorId: session.user.id, action: "inventory.purchase_order.create",
