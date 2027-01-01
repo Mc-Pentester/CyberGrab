@@ -785,6 +785,7 @@ model PurchaseOrder {
   supplier    Supplier           @relation(fields: [commerceId, supplierId], references: [commerceId, id], onDelete: Restrict)
   lines       PurchaseOrderLine[]
   receipts    PurchaseOrderReceipt[]
+  invoices    SupplierInvoice[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, orderNumber])
