@@ -110,6 +110,18 @@ enum PurchaseOrderStatus {
   CANCELLED
 }
 
+enum SupplierInvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  VOIDED
+}
+
+enum CashTransactionType {
+  INCOME
+  EXPENSE
+}
+
 model Commerce {
   id          String          @id @default(cuid())
   name        String
@@ -146,6 +158,10 @@ model Commerce {
   purchaseOrderLines PurchaseOrderLine[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   purchaseOrderReceiptLines PurchaseOrderReceiptLine[]
+  supplierInvoices SupplierInvoice[]
+  supplierInvoicePayments SupplierInvoicePayment[]
+  cashAccounts CashAccount[]
+  cashTransactions CashTransaction[]
 
   @@map("commerces")
 }
@@ -743,6 +759,7 @@ model Supplier {
   updatedAt   DateTime @updatedAt @map("updated_at")
   commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
+  invoices SupplierInvoice[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, name])
