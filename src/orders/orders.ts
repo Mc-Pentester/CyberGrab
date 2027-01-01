@@ -230,8 +230,16 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
               !Object.values(PaymentMethod).includes(method as PaymentMethod) || reference === undefined || (reference?.length ?? 0) > 120) throw new OrderError("Montant, méthode ou référence invalides.");
           const amount = new Prisma.Decimal(raw);
           if (amount.gt(current.total.sub(netPaid))) throw new OrderError("Le paiement dépasse le solde restant.");
-          await tx.payment.create({ data: { id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, orderId: current.id,
-            idempotencyKey: mutation.idempotencyKey, method: method as PaymentMethod, amount, currencyCode: current.currencyCode, reference, createdBy: actor.userId } });
+          const matchingAccounts = await tx.cashAccount.findMany({ where: { commerceId: actor.commerceId, currencyCode: current.currencyCode, isActive: true }, select: { id: true }, take: 2 });
+          const cashAccountId = matchingAccounts.length === 1 ? matchingAccounts[0].id : null;
+          const paymentId = randomBytes(16).toString("hex");
+          await tx.payment.create({ data: { id: paymentId, commerceId: actor.commerceId, orderId: current.id,
+            idempotencyKey: mutation.idempotencyKey, method: method as PaymentMethod, amount, currencyCode: current.currencyCode, reference, cashAccountId, createdBy: actor.userId } });
+          if (cashAccountId) await tx.cashTransaction.create({ data: {
+            id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, cashAccountId, paymentId,
+            type: "INCOME", amount, currencyCode: current.currencyCode, description: "Encaissement commande " + current.orderNumber,
+            reference, occurredAt: new Date()
+          } });
           await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "payment.captured", entityType: "order", entityId: current.id,
             metadata: { orderNumber: current.orderNumber, amount: amount.toFixed(2), currencyCode: current.currencyCode, method } } });
         } else {
@@ -246,8 +254,14 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           const already = payment.refunds.reduce((sum, x) => sum.add(x.amount), new Prisma.Decimal(0));
           const amount = new Prisma.Decimal(raw);
           if (amount.gt(payment.amount.sub(already))) throw new OrderError("Le remboursement dépasse le montant encaissé.");
-          await tx.paymentRefund.create({ data: { id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, paymentId,
+          const refundId = randomBytes(16).toString("hex");
+          await tx.paymentRefund.create({ data: { id: refundId, commerceId: actor.commerceId, paymentId,
             idempotencyKey: mutation.idempotencyKey, amount, reason, createdBy: actor.userId } });
+          if (payment.cashAccountId) await tx.cashTransaction.create({ data: {
+            id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, cashAccountId: payment.cashAccountId, refundId,
+            type: "EXPENSE", amount, currencyCode: current.currencyCode, description: "Remboursement commande " + current.orderNumber,
+            reference: reason, occurredAt: new Date()
+          } });
           await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "payment.refunded", entityType: "order", entityId: current.id,
             metadata: { orderNumber: current.orderNumber, paymentId, amount: amount.toFixed(2), currencyCode: current.currencyCode, reason } } });
         }
