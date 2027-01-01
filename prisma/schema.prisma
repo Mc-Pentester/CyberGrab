@@ -144,6 +144,8 @@ model Commerce {
   suppliers Supplier[]
   purchaseOrders PurchaseOrder[]
   purchaseOrderLines PurchaseOrderLine[]
+  purchaseOrderReceipts PurchaseOrderReceipt[]
+  purchaseOrderReceiptLines PurchaseOrderReceiptLine[]
 
   @@map("commerces")
 }
@@ -273,6 +275,7 @@ model Product {
   recipe Recipe?
   recipeIngredients RecipeIngredient[]
   purchaseOrderLines PurchaseOrderLine[]
+  purchaseOrderReceiptLines PurchaseOrderReceiptLine[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, sku])
@@ -764,6 +767,7 @@ model PurchaseOrder {
   commerce    Commerce           @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   supplier    Supplier           @relation(fields: [commerceId, supplierId], references: [commerceId, id], onDelete: Restrict)
   lines       PurchaseOrderLine[]
+  receipts    PurchaseOrderReceipt[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, orderNumber])
@@ -784,9 +788,49 @@ model PurchaseOrderLine {
   commerce        Commerce      @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   purchaseOrder   PurchaseOrder @relation(fields: [commerceId, purchaseOrderId], references: [commerceId, id], onDelete: Cascade)
   product         Product       @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
+  receiptLines    PurchaseOrderReceiptLine[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, purchaseOrderId, productId])
   @@index([commerceId, productId])
   @@map("purchase_order_lines")
+}
+
+
+model PurchaseOrderReceipt {
+  id             String   @id
+  commerceId     String   @map("commerce_id")
+  purchaseOrderId String  @map("purchase_order_id")
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(128)
+  payloadHash    String   @map("payload_hash") @db.VarChar(64)
+  receivedBy     String   @map("received_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  purchaseOrder  PurchaseOrder @relation(fields: [commerceId, purchaseOrderId], references: [commerceId, id], onDelete: Cascade)
+  lines          PurchaseOrderReceiptLine[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, idempotencyKey])
+  @@index([commerceId, purchaseOrderId, createdAt])
+  @@map("purchase_order_receipts")
+}
+
+model PurchaseOrderReceiptLine {
+  id                  String   @id
+  commerceId          String   @map("commerce_id")
+  receiptId           String   @map("receipt_id")
+  purchaseOrderLineId String   @map("purchase_order_line_id")
+  productId           String   @map("product_id")
+  quantity            Decimal  @db.Decimal(14, 3)
+  unitCost            Decimal  @map("unit_cost") @db.Decimal(12, 4)
+  createdAt           DateTime @default(now()) @map("created_at")
+  commerce            Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  receipt             PurchaseOrderReceipt @relation(fields: [commerceId, receiptId], references: [commerceId, id], onDelete: Cascade)
+  purchaseOrderLine   PurchaseOrderLine @relation(fields: [commerceId, purchaseOrderLineId], references: [commerceId, id], onDelete: Restrict)
+  product             Product @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Restrict)
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, receiptId, purchaseOrderLineId])
+  @@index([commerceId, productId, createdAt])
+  @@map("purchase_order_receipt_lines")
 }
