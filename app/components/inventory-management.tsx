@@ -4,14 +4,14 @@ import type { FormEvent } from "react";
 import { openCommerceDatabase, META_STORE, RECORDS_STORE, requestResult, transactionDone } from "@/src/offline/database";
 import { enqueueLocalMutation, listLocalRecords, listOutboxJobs, claimNextOutboxJob, acknowledgeOutboxJob, markOutboxJobConflict, markOutboxJobFailed } from "@/src/offline/outbox";
 import type { JsonValue, LocalRecord, OutboxJob } from "@/src/offline/types";
-type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;updatedAt:string};
+type Stock={productId:string;productName:string;sku:string|null;unit:string;quantity:string;version:number;minimumStock?:string;lowStock?:boolean;updatedAt:string};
 type Movement={id:string;productName:string;type:string;quantityDelta:string;quantityAfter:string;reason:string;createdAt:string;unit:string};
 type MovementType="RECEIPT"|"ISSUE"|"ADJUSTMENT+"|"ADJUSTMENT-"|"COUNT";
 type Draft={productId:string;type:MovementType;quantity:string;reason:string;reference:string};
 function stockFromRecord(record:LocalRecord):Stock|null{
  if(!record.data||typeof record.data!=="object"||Array.isArray(record.data))return null;
  const d=record.data as Record<string,unknown>;if(typeof d.productName!=="string"||typeof d.quantity!=="string")return null;
- return {productId:record.id,productName:d.productName,sku:typeof d.sku==="string"?d.sku:null,unit:typeof d.unit==="string"?d.unit:"unité",quantity:d.quantity,version:record.version,updatedAt:record.updatedAt};
+ return {productId:record.id,productName:d.productName,sku:typeof d.sku==="string"?d.sku:null,unit:typeof d.unit==="string"?d.unit:"unité",quantity:d.quantity,version:record.version,minimumStock:typeof d.minimumStock==="string"?d.minimumStock:"0.000",lowStock:typeof d.lowStock==="boolean"?d.lowStock:false,updatedAt:record.updatedAt};
 }
 export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:string;canAdjust:boolean;canCount:boolean}){
  const [db,setDb]=useState<IDBDatabase|null>(null),[items,setItems]=useState<Stock[]>([]);
@@ -170,7 +170,7 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
    <button className="button button--primary" type="submit">Enregistrer le mouvement</button>
   </form>:null}
   <h2>État du stock</h2>
-  {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><strong>{i.quantity} {i.unit}</strong></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
+  {items.length?<div className="inventory-list">{items.map(i=><article className="inventory-row" key={i.productId}><div><strong>{i.productName}</strong><small>{i.sku??"Sans SKU"} · {i.unit}</small></div><strong>{i.quantity} {i.unit}{i.lowStock?<small className="inventory-alert"> · Stock bas (seuil {i.minimumStock} {i.unit})</small>:null}</strong></article>)}</div>:<p>Aucun produit avec suivi de stock. Activez « Suivi de stock » dans le catalogue.</p>}
   <h2>Historique récent</h2>
   {history.length?<div className="inventory-list">{history.map(m=><article className="inventory-row" key={m.id}><div><strong>{m.productName} · {m.type}</strong><small>{m.reason} · {new Date(m.createdAt).toLocaleString("fr-FR")}</small></div><strong>{m.quantityDelta} {m.unit}</strong></article>)}</div>:<p>Aucun mouvement synchronisé pour le moment.</p>}
   {conflicts.length?<div role="alert"><h3>Mouvements à vérifier</h3><p>Ces mouvements n’ont pas été appliqués. Vérifiez le stock courant, puis créez un nouveau mouvement si nécessaire. Vous pouvez ensuite ignorer chaque demande non appliquée.</p>
