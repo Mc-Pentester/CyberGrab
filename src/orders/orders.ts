@@ -203,6 +203,9 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       const paymentMutation = updatePayload.payment !== undefined;
       const refundMutation = updatePayload.refund !== undefined;
       if (paymentMutation && refundMutation) throw new OrderError("Une mutation financière ne peut contenir qu’une seule opération.");
+      if ((paymentMutation || refundMutation) && (kitchenMutation || updatePayload.status !== undefined)) {
+        throw new OrderError("Une mutation financière doit être isolée des changements de statut et de cuisine.");
+      }
       await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : paymentMutation ? "payments.create" : refundMutation ? "payments.refund" : "orders.update");
       const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
