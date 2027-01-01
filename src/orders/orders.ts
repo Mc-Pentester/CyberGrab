@@ -301,7 +301,16 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           tx.product.findMany({ where: { commerceId: actor.commerceId, id: { in: soldProductIds }, kind: "GOODS", trackInventory: true },
             select: { id: true, name: true, sku: true, unit: true } }),
           tx.recipe.findMany({ where: { commerceId: actor.commerceId, productId: { in: soldProductIds }, isActive: true },
-            include: { ingredients: { include: { ingredient: { select: { id: true, name: true, sku: true, unit: true, trackInventory: true, kind: true } } } } }),
+            include: {
+              ingredients: {
+                include: {
+                  ingredient: {
+                    select: { id: true, name: true, sku: true, unit: true, trackInventory: true, kind: true },
+                  },
+                },
+              },
+            },
+          }),
         ]);
         const trackedById = new Map(trackedProducts.map((product) => [product.id, product]));
         const recipeByProduct = new Map(recipes.map((recipe) => [recipe.productId, recipe]));
