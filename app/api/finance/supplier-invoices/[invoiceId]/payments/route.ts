@@ -19,7 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ invoic
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Paiement invalide." }, { status: 400, headers });
   const value = body as Record<string, unknown>;
   const amountText = typeof value.amount === "string" || typeof value.amount === "number" ? String(value.amount) : "";
-  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(amountText) || typeof value.cashAccountId !== "string" ||
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amountText) || typeof value.cashAccountId !== "string" ||
       typeof value.idempotencyKey !== "string" || typeof value.method !== "string" || !methods.has(value.method as PaymentMethod)) {
     return NextResponse.json({ error: "Montant, compte, clé d’idempotence et mode de paiement valides requis." }, { status: 400, headers });
   }
