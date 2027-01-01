@@ -77,7 +77,7 @@ export function RecipeManagement({ canEdit }: { canEdit: boolean }) {
           return <div className="recipe-line" key={index}>
             <label>Ingrédient<select required value={line.productId} onChange={event => updateLine(index, { productId: event.target.value })}><option value="">Choisir</option>
               {tracked.map(product => <option key={product.id} value={product.id}>{product.name} · {product.unit}</option>)}</select></label>
-            <label>Quantité par plat<input required inputMode="decimal" pattern="\d+(\\.\d{1,3})?" value={line.quantity} onChange={event => updateLine(index, { quantity: event.target.value })}/></label>
+            <label>Quantité par plat<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,3})?" value={line.quantity} onChange={event => updateLine(index, { quantity: event.target.value })}/></label>
             <span className="recipe-line__unit">{selected?.unit ?? "Unité"}</span>
             {lines.length > 1 ? <button className="button button--quiet" type="button" aria-label="Retirer cet ingrédient" onClick={() => setLines(current => current.filter((_, i) => i !== index))}>Retirer</button> : null}
           </div>;
