@@ -25,13 +25,13 @@ export async function GET(request: Request) {
     prisma.cashTransaction.findMany({ where, include: { cashAccount: { select: { name: true } } }, orderBy: { occurredAt: "desc" }, take: 500 }),
     prisma.cashAccount.findMany({ where: { commerceId: session.commerce.id, isActive: true }, orderBy: { name: "asc" } }),
     prisma.payment.findMany({ where: { commerceId: session.commerce.id, status: "CAPTURED", cashTransaction: null },
-      include: { order: { select: { orderNumber: true } }, refunds: true }, orderBy: { createdAt: "asc" }, take: 100 })
+      include: { order: { select: { orderNumber: true } }, refunds: true }, orderBy: { createdAt: "asc" }, take: 100 }),
+    prisma.cashTransaction.groupBy({ by: ["currencyCode", "type"], where, _sum: { amount: true } })
   ]);
-  const currencies = new Set([...transactions.map(t => t.currencyCode), ...accounts.map(a => a.currencyCode)]);
+  const currencies = new Set([...grouped.map(row => row.currencyCode), ...accounts.map(a => a.currencyCode)]);
   const summary = [...currencies].sort().map(currencyCode => {
-    const rows = transactions.filter(t => t.currencyCode === currencyCode);
-    const income = rows.filter(t => t.type === "INCOME").reduce((sum, t) => sum.add(t.amount), new Prisma.Decimal(0));
-    const expense = rows.filter(t => t.type === "EXPENSE").reduce((sum, t) => sum.add(t.amount), new Prisma.Decimal(0));
+    const income = grouped.find(row => row.currencyCode === currencyCode && row.type === "INCOME")?._sum.amount ?? new Prisma.Decimal(0);
+    const expense = grouped.find(row => row.currencyCode === currencyCode && row.type === "EXPENSE")?._sum.amount ?? new Prisma.Decimal(0);
     return { currencyCode, revenue: income.toFixed(2), expenses: expense.toFixed(2), netCashResult: income.minus(expense).toFixed(2) };
   });
   return NextResponse.json({ period: { start: startAt.toISOString(), end: endAt.toISOString() }, summary,
