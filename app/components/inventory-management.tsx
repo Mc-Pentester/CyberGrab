@@ -138,7 +138,7 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
  },[commerceId,refresh,sync]);
  async function saveThreshold(productId:string){
   if(!canAdjust)return;setError("");setMessage("");const item=items.find(x=>x.productId===productId);const minimumStock=thresholdDrafts[productId]??item?.minimumStock??"0";
-  if(!item||!/^\d{1,11}(?:\\.\d{1,3})?$/.test(minimumStock)||Number(minimumStock)<0){setError("Seuil de stock invalide.");return;}
+  if(!item||!/^[0-9]{1,11}(?:\.[0-9]{1,3})?$/.test(minimumStock)||Number(minimumStock)<0){setError("Seuil de stock invalide.");return;}
   try{const response=await fetch("/api/inventory/threshold",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,minimumStock})});const body=await response.json() as {error?:string};if(!response.ok)throw new Error(body.error??"Mise à jour du seuil impossible.");
    const updated={...item,minimumStock,lowStock:Number(item.quantity)<=Number(minimumStock)};const tx=db!.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);tx.objectStore(RECORDS_STORE).put({id:productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:updated} satisfies LocalRecord);await done;await refresh(db!);setMessage("Seuil d’alerte mis à jour.");
   }catch(cause){setError(cause instanceof Error?cause.message:"Mise à jour impossible.");}
