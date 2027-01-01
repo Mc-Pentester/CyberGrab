@@ -8,7 +8,7 @@ type Order = { id: string; orderNumber: string; supplier: { id: string; name: st
 type Account = { id: string; name: string; currencyCode: string; openingBalance: string; balance: string; isActive: boolean };
 type Payment = { id: string; amount: string; method: string; reference: string | null; paidAt: string; cashAccount: { name: string } };
 type Invoice = { id: string; invoiceNumber: string; currencyCode: string; subtotal: string; taxAmount: string; totalAmount: string; paidAmount: string; status: string; issuedAt: string; dueAt: string | null; supplier: Supplier; purchaseOrder: { id: string; orderNumber: string } | null; payments: Payment[] };
-type PendingPayment = { idempotencyKey: string; amount: string; cashAccountId: string; method: string; reference: string };
+type PendingPayment = { idempotencyKey: string; amount: string; cashAccountId: string; method: string; reference: string; paidAt: string };
 
 const money = (value: string, currency: string) => new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(Number(value));
 
@@ -69,7 +69,7 @@ export function FinanceManagement({ canManage }: { canManage: boolean }) {
   async function pay(invoice: Invoice) {
     if (!canManage || busy) return;
     const draft = paymentDrafts[invoice.id];
-    const pending = pendingPayments[invoice.id] ?? (draft ? { ...draft, idempotencyKey: crypto.randomUUID() } : null);
+    const pending = pendingPayments[invoice.id] ?? (draft ? { ...draft, idempotencyKey: crypto.randomUUID(), paidAt: new Date().toISOString() } : null);
     if (!pending || !pending.amount || !pending.cashAccountId) { setError("Indiquez le montant et le compte de trésorerie du paiement."); return; }
     if (!pendingPayments[invoice.id]) setPendingPayments(current => ({ ...current, [invoice.id]: pending }));
     setBusy(true); setError(""); setMessage("");
