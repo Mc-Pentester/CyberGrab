@@ -61,8 +61,12 @@ export async function PUT(request: Request) {
       if (!soldProduct) throw new Error("Produit vendu introuvable.");
       const ingredientProducts = await tx.product.findMany({ where: { commerceId: session.commerce.id,
         id: { in: ingredients.map((line) => line.productId) }, deletedAt: null, status: "ACTIVE", kind: "GOODS", trackInventory: true },
-        select: { id: true } });
+        select: { id: true, unit: true } });
       if (ingredientProducts.length !== ingredients.length) throw new Error("Tous les ingrédients doivent être des produits actifs suivis en stock.");
+      const productById = new Map(ingredientProducts.map((product) => [product.id, product]));
+      if (ingredients.some((line) => productById.get(line.productId)?.unit !== line.unit)) {
+        throw new Error("L’unité de chaque ingrédient doit correspondre à son unité de stock.");
+      }
       const recipe = await tx.recipe.upsert({
         where: { commerceId_productId: { commerceId: session.commerce.id, productId } },
         create: { id: randomUUID(), commerceId: session.commerce.id, productId, name, ingredients: { create: ingredients.map((line) => ({
