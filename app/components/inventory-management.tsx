@@ -17,7 +17,8 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
  const [db,setDb]=useState<IDBDatabase|null>(null),[items,setItems]=useState<Stock[]>([]);
  const [draft,setDraft]=useState<Draft>({productId:"",type:"RECEIPT",quantity:"",reason:"",reference:""});
  const [pending,setPending]=useState(0),[conflicts,setConflicts]=useState<OutboxJob[]>([]),[history,setHistory]=useState<Movement[]>([]);
- const [online,setOnline]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");\n const [thresholdDrafts,setThresholdDrafts]=useState<Record<string,string>>({});
+ const [online,setOnline]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
+ const [thresholdDrafts,setThresholdDrafts]=useState<Record<string,string>>({});
  const refresh=useCallback(async(database:IDBDatabase)=>{
   const records=await listLocalRecords(database,"inventory-adjustment");
   setItems(records.filter(r=>!r.deleted).map(stockFromRecord).filter((x):x is Stock=>x!==null).sort((a,b)=>a.productName.localeCompare(b.productName)));
@@ -135,7 +136,14 @@ export function InventoryManagement({commerceId,canAdjust,canCount}:{commerceId:
   })().catch((e:unknown)=>setError(e instanceof Error?e.message:"Stock indisponible."));
   return()=>{active=false;window.removeEventListener("online",onNetwork);window.removeEventListener("offline",onNetwork);};
  },[commerceId,refresh,sync]);
- async function saveThreshold(productId:string){\n  if(!canAdjust)return;setError("");setMessage("");const item=items.find(x=>x.productId===productId);const minimumStock=thresholdDrafts[productId]??item?.minimumStock??"0";\n  if(!item||!/^\\d{1,11}(?:\\.\\d{1,3})?$/.test(minimumStock)||Number(minimumStock)<0){setError("Seuil de stock invalide.");return;}\n  try{const response=await fetch("/api/inventory/threshold",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,minimumStock})});const body=await response.json() as {error?:string};if(!response.ok)throw new Error(body.error??"Mise à jour du seuil impossible.");\n   const updated={...item,minimumStock,lowStock:Number(item.quantity)<=Number(minimumStock)};const tx=db!.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);tx.objectStore(RECORDS_STORE).put({id:productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:updated} satisfies LocalRecord);await done;await refresh(db!);setMessage("Seuil d’alerte mis à jour.");\n  }catch(cause){setError(cause instanceof Error?cause.message:"Mise à jour impossible.");}\n }\n async function discardConflict(job:OutboxJob){
+ async function saveThreshold(productId:string){
+  if(!canAdjust)return;setError("");setMessage("");const item=items.find(x=>x.productId===productId);const minimumStock=thresholdDrafts[productId]??item?.minimumStock??"0";
+  if(!item||!/^\d{1,11}(?:\\.\d{1,3})?$/.test(minimumStock)||Number(minimumStock)<0){setError("Seuil de stock invalide.");return;}
+  try{const response=await fetch("/api/inventory/threshold",{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({productId,minimumStock})});const body=await response.json() as {error?:string};if(!response.ok)throw new Error(body.error??"Mise à jour du seuil impossible.");
+   const updated={...item,minimumStock,lowStock:Number(item.quantity)<=Number(minimumStock)};const tx=db!.transaction(RECORDS_STORE,"readwrite"),done=transactionDone(tx);tx.objectStore(RECORDS_STORE).put({id:productId,commerceId,entity:"inventory-adjustment",version:item.version,serverVersion:item.version,updatedAt:new Date().toISOString(),dirty:false,deleted:false,data:updated} satisfies LocalRecord);await done;await refresh(db!);setMessage("Seuil d’alerte mis à jour.");
+  }catch(cause){setError(cause instanceof Error?cause.message:"Mise à jour impossible.");}
+ }
+ async function discardConflict(job:OutboxJob){
   if(!db||job.status!=="conflict"||!window.confirm("Ce mouvement n'a pas été appliqué. Voulez-vous l'ignorer définitivement après vérification ?"))return;
   const tx=db.transaction(["outbox",RECORDS_STORE],"readwrite"),done=transactionDone(tx);
   const current=await requestResult<OutboxJob|undefined>(tx.objectStore("outbox").get(job.id));
