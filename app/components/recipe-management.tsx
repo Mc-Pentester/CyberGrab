@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";\nimport type { FormEvent } from "react";
 
 type Product = { id: string; name: string; sku: string | null; kind: "GOODS" | "SERVICE"; unit: string; trackInventory: boolean; status: "ACTIVE" | "ARCHIVED" };
 type Ingredient = { productId: string; name: string; quantity: string; unit: string };
@@ -44,7 +44,7 @@ export function RecipeManagement({ canEdit }: { canEdit: boolean }) {
   function updateLine(index: number, patch: Partial<RecipeLine>) {
     setLines(current => current.map((line, i) => i === index ? { ...line, ...patch } : line));
   }
-  async function save(event: React.FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!canEdit || saving) return;
     setSaving(true); setError(""); setMessage("");
     try {
