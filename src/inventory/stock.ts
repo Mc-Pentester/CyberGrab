@@ -67,12 +67,12 @@ export async function listInventory(actor: InventoryActor) {
     active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
   if (!membership || !hasPermission(membership.role, "inventory.read")) throw new InventoryError("Permission insuffisante.", "FORBIDDEN");
   const products = await prisma.product.findMany({ where: { commerceId: actor.commerceId, deletedAt: null, status: "ACTIVE", kind: "GOODS", trackInventory: true },
-    select: { id: true, name: true, sku: true, unit: true, inventoryBalances: { select: { quantity: true, version: true, updatedAt: true }, take: 1 } },
+    select: { id: true, name: true, sku: true, unit: true, minimumStock: true, inventoryBalances: { select: { quantity: true, version: true, updatedAt: true }, take: 1 } },
     orderBy: { name: "asc" } });
   return products.map((p) => {
     const balance = p.inventoryBalances[0];
     return { productId: p.id, productName: p.name, sku: p.sku, unit: p.unit, quantity: balance?.quantity.toFixed(3) ?? "0.000",
-      version: balance?.version ?? 0, updatedAt: balance?.updatedAt.toISOString() ?? new Date(0).toISOString() };
+      version: balance?.version ?? 0, minimumStock: p.minimumStock.toFixed(3), lowStock: (balance?.quantity ?? new Prisma.Decimal(0)).lte(p.minimumStock), updatedAt: balance?.updatedAt.toISOString() ?? new Date(0).toISOString() };
   });
 }
 
