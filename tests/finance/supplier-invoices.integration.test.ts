@@ -29,7 +29,17 @@ const payment = (data: Awaited<ReturnType<typeof setup>>, amount: string, key: s
   invoiceId: data.invoiceId, cashAccountId: data.accountId, idempotencyKey: key,
   amount: new Prisma.Decimal(amount), method: "BANK_TRANSFER" as PaymentMethod, reference: "VIR-TEST", paidAt: new Date()
 });
-after(async () => { if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } }); if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } }); await prisma.$disconnect(); });
+after(async () => {
+  if (commerceIds.length) {
+    await prisma.cashTransaction.deleteMany({ where: { commerceId: { in: commerceIds } } });
+    await prisma.supplierInvoicePayment.deleteMany({ where: { commerceId: { in: commerceIds } } });
+    await prisma.supplierInvoice.deleteMany({ where: { commerceId: { in: commerceIds } } });
+    await prisma.cashAccount.deleteMany({ where: { commerceId: { in: commerceIds } } });
+    await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
+  }
+  if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.$disconnect();
+});
 
 test("paiements partiels puis complets mettent à jour dette et trésorerie", async () => {
   const data = await setup("Paiements partiels");
