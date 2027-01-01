@@ -27,6 +27,7 @@ async function setup() {
   };
 }
 after(async () => {
+  if (commerceIds.length) await prisma.cashTransaction.deleteMany({ where: { commerceId: { in: commerceIds } } });
   if (commerceIds.length) await prisma.inventoryMovement.deleteMany({ where: { commerceId: { in: commerceIds } } });
   if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
   if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
