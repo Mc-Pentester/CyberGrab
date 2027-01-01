@@ -480,3 +480,24 @@ button, input, select, textarea { font: inherit; }
 .purchase-order__history { display:grid; gap:.45rem; padding:.75rem; border:1px solid var(--line); border-radius:.75rem; background:rgb(255 255 255 / 2%); }
 .purchase-order__receipt { display:grid; gap:.2rem; padding-top:.4rem; border-top:1px solid var(--line); }
 .purchase-order__receipt small { color:var(--muted); overflow-wrap:anywhere; }
+
+/* Factures fournisseurs et trésorerie */
+.finance-management { width:min(100%,68rem); margin:1rem auto; display:grid; gap:1rem; }
+.finance-management .workspace-card { width:100%; margin:0; }
+.finance-management .inventory-form { margin:1rem 0; }
+.finance-management .inventory-form label,.finance-payment label { display:grid; gap:.35rem; min-width:0; color:var(--muted); font-size:.84rem; }
+.finance-management .inventory-form input,.finance-management .inventory-form select,.finance-payment input,.finance-payment select { width:100%; min-height:2.75rem; padding:.6rem .7rem; color:var(--foreground); background:var(--surface); border:1px solid var(--line); border-radius:.65rem; }
+.finance-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); gap:.75rem; margin-top:1rem; }
+.finance-summary__item { display:grid; gap:.35rem; padding:1rem; border:1px solid var(--line); border-radius:.8rem; }
+.finance-summary__item small { color:var(--muted); }
+.finance-summary__item strong { font-size:1.2rem; overflow-wrap:anywhere; }
+.finance-invoice__amounts { display:flex; flex-wrap:wrap; gap:.7rem 1.2rem; padding:.75rem; border-radius:.7rem; background:rgb(255 255 255 / 3%); }
+.finance-payment { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); align-items:end; gap:.65rem; padding-top:.75rem; border-top:1px solid var(--line); }
+.finance-payment .button { min-height:2.75rem; }
+@media(max-width:600px) {
+ .finance-management .inventory-form { grid-template-columns:minmax(0,1fr); }
+ .finance-management .inventory-form h2,.finance-management .inventory-form h3,.finance-management .inventory-form .button { grid-column:auto; }
+ .finance-invoice__amounts { display:grid; grid-template-columns:1fr; }
+ .finance-payment { grid-template-columns:minmax(0,1fr); }
+ .finance-payment .button { width:100%; }
+}
