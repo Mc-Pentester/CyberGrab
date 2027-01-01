@@ -896,6 +896,7 @@ model CashAccount {
   updatedAt      DateTime          @updatedAt @map("updated_at")
   commerce       Commerce          @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   transactions   CashTransaction[]
+  supplierPayments SupplierInvoicePayment[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, name, currencyCode])
