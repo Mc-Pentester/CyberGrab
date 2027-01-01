@@ -88,7 +88,7 @@ CREATE TABLE "cash_transactions" (
   CONSTRAINT "cash_transactions_amount_check" CHECK ("amount" > 0)
 );
 CREATE UNIQUE INDEX "cash_transactions_commerce_id_id_key" ON "cash_transactions"("commerce_id","id");
-CREATE UNIQUE INDEX "cash_transactions_supplier_payment_id_key" ON "cash_transactions"("supplier_payment_id");
+CREATE UNIQUE INDEX "cash_transactions_commerce_id_supplier_payment_id_key" ON "cash_transactions"("commerce_id","supplier_payment_id");
 CREATE INDEX "cash_transactions_commerce_id_cash_account_id_occurred_at_idx" ON "cash_transactions"("commerce_id","cash_account_id","occurred_at");
 CREATE INDEX "cash_transactions_commerce_id_type_occurred_at_idx" ON "cash_transactions"("commerce_id","type","occurred_at");
 ALTER TABLE "cash_transactions" ADD CONSTRAINT "cash_transactions_commerce_id_fkey" FOREIGN KEY ("commerce_id") REFERENCES "commerces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
