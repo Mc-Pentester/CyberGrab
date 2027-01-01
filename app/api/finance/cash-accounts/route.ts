@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   const name = typeof value.name === "string" ? value.name.trim() : "";
   const currencyCode = typeof value.currencyCode === "string" ? value.currencyCode : "";
   const openingText = value.openingBalance === undefined || value.openingBalance === "" ? "0" : String(value.openingBalance);
-  if (!name || name.length > 120 || !["HTG", "USD"].includes(currencyCode) || !/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(openingText)) {
+  if (!name || name.length > 120 || !["HTG", "USD"].includes(currencyCode) || !/^\d{1,12}(?:\.\d{1,2})?$/.test(openingText)) {
     return NextResponse.json({ error: "Nom, devise et solde initial valides requis." }, { status: 400, headers });
   }
   try {
