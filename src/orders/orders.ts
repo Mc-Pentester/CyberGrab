@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Prisma, OrderFulfillmentType, OrderStatus } from "@prisma/client";
+import { Prisma, OrderFulfillmentType, OrderStatus, PaymentMethod } from "@prisma/client";
 import type { SyncMutation } from "../sync/protocol";
 import type { JsonValue } from "../offline/types";
 import { hasPermission, type Permission } from "../auth/permissions";
@@ -106,6 +106,7 @@ function snapshot(order: {
   fulfillmentContactName?: string | null; fulfillmentPhone?: string | null; deliveryAddress?: string | null;
   deliveryInstructions?: string | null; pickupAt?: Date | null; deliveryFee?: Prisma.Decimal;
   table?: { label: string; area: { name: string } } | null;
+  payments?: Array<{ id: string; method: PaymentMethod; amount: Prisma.Decimal; currencyCode: string; reference: string | null; status: string; createdAt: Date; refunds: Array<{ amount: Prisma.Decimal }> }>;
 }) {
   return {
     id: order.id, orderNumber: order.orderNumber, customerId: order.customerId, status: order.status, fulfillmentType: order.fulfillmentType,
@@ -116,6 +117,9 @@ function snapshot(order: {
     deliveryAddress: order.deliveryAddress ?? null, deliveryInstructions: order.deliveryInstructions ?? null,
     pickupAt: order.pickupAt?.toISOString() ?? null, deliveryFee: (order.deliveryFee ?? new Prisma.Decimal(0)).toFixed(2),
     tableLabel: order.table?.label ?? null, areaName: order.table?.area.name ?? null,
+    payments: (order.payments ?? []).map((payment) => ({ id: payment.id, method: payment.method, amount: payment.amount.toFixed(2), currencyCode: payment.currencyCode, reference: payment.reference, status: payment.status, createdAt: payment.createdAt.toISOString(), refundedAmount: payment.refunds.reduce((sum, refund) => sum.add(refund.amount), new Prisma.Decimal(0)).toFixed(2) })),
+    paidAmount: (order.payments ?? []).filter((payment) => payment.status === "CAPTURED").reduce((sum, payment) => sum.add(payment.amount.sub(payment.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0)).toFixed(2),
+    balanceDue: order.total.sub((order.payments ?? []).filter((payment) => payment.status === "CAPTURED").reduce((sum, payment) => sum.add(payment.amount.sub(payment.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0))).toFixed(2),
     lines: order.lines.map((line) => ({ id: line.id, productId: line.productId, productName: line.productName, sku: line.sku,
       quantity: line.quantity.toFixed(3), unit: line.unit, unitPrice: line.unitPrice.toFixed(2), lineTotal: line.lineTotal.toFixed(2), note: line.note ?? null,
       kitchenStatus: line.kitchenStatus ?? "NEW", kitchenVersion: line.kitchenVersion ?? 1,
@@ -131,7 +135,7 @@ export async function listKitchenOrders(actor: OrderActor) {
   const orders = await prisma.order.findMany({
     where: { commerceId: actor.commerceId, deletedAt: null, status: { in: ["CONFIRMED", "IN_PREPARATION", "READY"] },
       lines: { some: { kitchenStatus: { not: "SERVED" } } } },
-    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } },
+    include: { lines: { orderBy: { createdAt: "asc" } }, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } },
     orderBy: { createdAt: "asc" }, take: 200,
   });
   return orders.map(snapshot);
@@ -142,7 +146,7 @@ export async function listCommerceOrders(actor: OrderActor) {
     active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
   if (!membership || !hasPermission(membership.role, "orders.read")) throw new OrderError("Permission insuffisante.", "FORBIDDEN");
   const orders = await prisma.order.findMany({ where: { commerceId: actor.commerceId, deletedAt: null },
-    include: { lines: { orderBy: { createdAt: "asc" } }, table: { select: { label: true, area: { select: { name: true } } } } }, orderBy: { createdAt: "desc" }, take: 100 });
+    include: { lines: { orderBy: { createdAt: "asc" } }, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } }, orderBy: { createdAt: "desc" }, take: 100 });
   return orders.map(snapshot);
 }
 
@@ -190,20 +194,66 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         pickupAt: input.pickupAt, deliveryFee: new Prisma.Decimal(input.deliveryFee),
         subtotal, total: subtotal.add(new Prisma.Decimal(input.deliveryFee)).toDecimalPlaces(2), createdBy: actor.userId, version: 1 } });
       await tx.orderLine.createMany({ data: lineData.map((line) => ({ ...line, orderId: createdOrder.id })) });
-      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      order = await tx.order.findUniqueOrThrow({ where: { id: createdOrder.id }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
     } else {
       if (mutation.operation === "delete") throw new OrderError("Une commande ne peut pas être supprimée : utilisez le statut ANNULÉ.");
       if (!mutation.payload || typeof mutation.payload !== "object" || Array.isArray(mutation.payload)) throw new OrderError("Transition de commande invalide.");
       const updatePayload = mutation.payload as Record<string, JsonValue>;
       const kitchenMutation = typeof updatePayload.kitchenLineId === "string";
-      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : "orders.update");
-      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      const paymentMutation = updatePayload.payment !== undefined;
+      const refundMutation = updatePayload.refund !== undefined;
+      if (paymentMutation && refundMutation) throw new OrderError("Une mutation financière ne peut contenir qu’une seule opération.");
+      if ((paymentMutation || refundMutation) && (kitchenMutation || updatePayload.status !== undefined)) {
+        throw new OrderError("Une mutation financière doit être isolée des changements de statut et de cuisine.");
+      }
+      await authorize(tx, actor, kitchenMutation ? "kitchen.manage" : paymentMutation ? "payments.create" : refundMutation ? "payments.refund" : "orders.update");
+      const current = await tx.order.findFirst({ where: { id: mutation.entityId, commerceId: actor.commerceId, deletedAt: null }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       if (!current) throw new OrderError("Commande introuvable.", "NOT_FOUND");
       if (mutation.baseVersion === null || mutation.baseVersion !== current.version) {
         return { idempotencyKey: mutation.idempotencyKey, status: "conflict" as const, serverVersion: current.version,
           current: { deleted: false, data: snapshot(current) as unknown as JsonValue } };
       }
-      if (kitchenMutation) {
+      if (paymentMutation || refundMutation) {
+        if (paymentMutation && (current.status === "CANCELLED" || ["COMPLETED", "PICKED_UP", "DELIVERED"].includes(current.status))) {
+          throw new OrderError("Impossible d’encaisser une commande clôturée ou annulée.");
+        }
+        const paymentRows = await tx.payment.findMany({ where: { commerceId: actor.commerceId, orderId: current.id, status: "CAPTURED" }, include: { refunds: true } });
+        const netPaid = paymentRows.reduce((sum, p) => sum.add(p.amount.sub(p.refunds.reduce((r, x) => r.add(x.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0));
+        if (paymentMutation) {
+          const input = updatePayload.payment;
+          if (!input || typeof input !== "object" || Array.isArray(input)) throw new OrderError("Données de paiement invalides.");
+          const v = input as Record<string, JsonValue>;
+          const raw = typeof v.amount === "string" || typeof v.amount === "number" ? String(v.amount) : "";
+          const method = v.method;
+          const reference = v.reference == null || v.reference === "" ? null : typeof v.reference === "string" ? v.reference.trim() : undefined;
+          if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw) || new Prisma.Decimal(raw).lte(0) || typeof method !== "string" ||
+              !Object.values(PaymentMethod).includes(method as PaymentMethod) || reference === undefined || (reference?.length ?? 0) > 120) throw new OrderError("Montant, méthode ou référence invalides.");
+          const amount = new Prisma.Decimal(raw);
+          if (amount.gt(current.total.sub(netPaid))) throw new OrderError("Le paiement dépasse le solde restant.");
+          await tx.payment.create({ data: { id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, orderId: current.id,
+            idempotencyKey: mutation.idempotencyKey, method: method as PaymentMethod, amount, currencyCode: current.currencyCode, reference, createdBy: actor.userId } });
+          await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "payment.captured", entityType: "order", entityId: current.id,
+            metadata: { orderNumber: current.orderNumber, amount: amount.toFixed(2), currencyCode: current.currencyCode, method } } });
+        } else {
+          const input = updatePayload.refund;
+          if (!input || typeof input !== "object" || Array.isArray(input)) throw new OrderError("Données de remboursement invalides.");
+          const v = input as Record<string, JsonValue>;
+          const paymentId = typeof v.paymentId === "string" ? v.paymentId : "";
+          const raw = typeof v.amount === "string" || typeof v.amount === "number" ? String(v.amount) : "";
+          const reason = typeof v.reason === "string" ? v.reason.trim() : "";
+          const payment = paymentRows.find(p => p.id === paymentId);
+          if (!payment || !/^\d{1,10}(?:\.\d{1,2})?$/.test(raw) || new Prisma.Decimal(raw).lte(0) || !reason || reason.length > 500) throw new OrderError("Paiement, montant ou motif de remboursement invalides.");
+          const already = payment.refunds.reduce((sum, x) => sum.add(x.amount), new Prisma.Decimal(0));
+          const amount = new Prisma.Decimal(raw);
+          if (amount.gt(payment.amount.sub(already))) throw new OrderError("Le remboursement dépasse le montant encaissé.");
+          await tx.paymentRefund.create({ data: { id: randomBytes(16).toString("hex"), commerceId: actor.commerceId, paymentId,
+            idempotencyKey: mutation.idempotencyKey, amount, reason, createdBy: actor.userId } });
+          await tx.auditLog.create({ data: { commerceId: actor.commerceId, actorId: actor.userId, action: "payment.refunded", entityType: "order", entityId: current.id,
+            metadata: { orderNumber: current.orderNumber, paymentId, amount: amount.toFixed(2), currencyCode: current.currencyCode, reason } } });
+        }
+        order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
+          include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
+      } else if (kitchenMutation) {
         const line = current.lines.find((candidate) => candidate.id === updatePayload.kitchenLineId);
         const nextKitchenStatus = updatePayload.kitchenStatus;
         const allowed: Record<string, readonly string[]> = {
@@ -222,7 +272,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
           kitchenVersion: { increment: 1 }, ...timestamps,
         } });
         order = await tx.order.update({ where: { id: current.id }, data: { version: { increment: 1 } },
-          include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+          include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       } else {
         const nextStatus = updatePayload.status;
         if (typeof nextStatus !== "string" || !Object.values(OrderStatus).includes(nextStatus as OrderStatus) ||
@@ -237,6 +287,11 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         }
         const requiredPermission: Permission = nextStatus === "CANCELLED" ? "orders.manage" : "orders.update";
         await authorize(tx, actor, requiredPermission);
+        if (["COMPLETED", "PICKED_UP", "DELIVERED"].includes(nextStatus)) {
+          const netPaid = current.payments.filter(p => p.status === "CAPTURED").reduce((sum, p) =>
+            sum.add(p.amount.sub(p.refunds.reduce((r, refund) => r.add(refund.amount), new Prisma.Decimal(0)))), new Prisma.Decimal(0));
+          if (netPaid.lt(current.total)) throw new OrderError("Impossible de clôturer : la commande n’est pas entièrement payée.");
+        }
 
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
@@ -301,7 +356,7 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
         }
       }
 
-      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, table: { select: { label: true, area: { select: { name: true } } } } } });
+      order = await tx.order.update({ where: { id: current.id }, data: { status: nextStatus as OrderStatus, version: { increment: 1 } }, include: { lines: true, payments: { include: { refunds: true } }, table: { select: { label: true, area: { select: { name: true } } } } } });
       }
     }
 
