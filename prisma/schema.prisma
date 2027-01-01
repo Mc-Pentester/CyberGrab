@@ -122,6 +122,8 @@ model Commerce {
   payments Payment[]
   paymentRefunds PaymentRefund[]
   orderLines OrderLine[]
+  recipes Recipe[]
+  recipeIngredients RecipeIngredient[]
   orderChanges OrderChange[]
   orderMutations OrderMutation[]
   diningAreas DiningArea[]
