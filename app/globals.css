@@ -476,3 +476,7 @@ button, input, select, textarea { font: inherit; }
  .purchase-order__line input { width:100%; }
  .purchase-order > .button { width:100%; }
 }
+
+.purchase-order__history { display:grid; gap:.45rem; padding:.75rem; border:1px solid var(--line); border-radius:.75rem; background:rgb(255 255 255 / 2%); }
+.purchase-order__receipt { display:grid; gap:.2rem; padding-top:.4rem; border-top:1px solid var(--line); }
+.purchase-order__receipt small { color:var(--muted); overflow-wrap:anywhere; }
