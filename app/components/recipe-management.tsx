@@ -62,7 +62,7 @@ export function RecipeManagement({ canEdit }: { canEdit: boolean }) {
     finally { setSaving(false); }
   }
   return <section className="workspace-card inventory-panel recipe-management">
-    <header className="recipe-heading"><div><p className="eyebrow">Production & cuisine</p><h2>Fiches recettes</h2><p>Définissez les ingrédients consommés pour chaque plat ou produit vendu. Les quantités sont exprimées dans l'unité de stock de chaque ingrédient.</p></div>
+    <header className="recipe-heading"><div><p className="eyebrow">Production & cuisine</p><h2>Fiches recettes</h2><p>Définissez les ingrédients consommés pour chaque plat ou produit vendu. Les quantités sont exprimées dans l&apos;unité de stock de chaque ingrédient.</p></div>
       <button className="button button--secondary" type="button" onClick={() => void refresh()} disabled={loading}>Actualiser</button></header>
     {error ? <p role="alert" className="form-error">{error}</p> : null}
     {message ? <p role="status" className="form-success">{message}</p> : null}
