@@ -296,63 +296,81 @@ export async function applyOrderMutation(actor: OrderActor, deviceId: string, mu
       // La sortie de stock est atomique avec la finalisation de la commande.
       // Le verrou commerce partagé avec les mouvements manuels sérialise les débits.
       if (["COMPLETED", "PICKED_UP", "DELIVERED"].includes(nextStatus)) {
-        const trackedProductIds = [...new Set(current.lines.filter((line) => line.productId !== null).map((line) => line.productId!))];
-        const trackedProducts = await tx.product.findMany({
-          where: { commerceId: actor.commerceId, id: { in: trackedProductIds }, kind: "GOODS", trackInventory: true },
-          select: { id: true, name: true, sku: true, unit: true },
-        });
+        const soldProductIds = [...new Set(current.lines.filter((line) => line.productId !== null).map((line) => line.productId!))];
+        const [trackedProducts, recipes] = await Promise.all([
+          tx.product.findMany({ where: { commerceId: actor.commerceId, id: { in: soldProductIds }, kind: "GOODS", trackInventory: true },
+            select: { id: true, name: true, sku: true, unit: true } }),
+          tx.recipe.findMany({ where: { commerceId: actor.commerceId, productId: { in: soldProductIds }, isActive: true },
+            include: { ingredients: { include: { ingredient: { select: { id: true, name: true, sku: true, unit: true, trackInventory: true, kind: true } } } } }),
+        ]);
         const trackedById = new Map(trackedProducts.map((product) => [product.id, product]));
+        const recipeByProduct = new Map(recipes.map((recipe) => [recipe.productId, recipe]));
+        const required = new Map<string, { product: { id: string; name: string; sku: string | null; unit: string }; quantity: Prisma.Decimal }>();
         for (const line of current.lines) {
-          if (!line.productId || !trackedById.has(line.productId)) continue;
-          const product = trackedById.get(line.productId)!;
+          if (!line.productId) continue;
+          const recipe = recipeByProduct.get(line.productId);
+          if (recipe) {
+            if (recipe.ingredients.length === 0) throw new OrderError(`La recette « ${recipe.name} » ne contient aucun ingrédient.`, "DEPENDENCY_MISSING");
+            for (const ingredientLine of recipe.ingredients) {
+              const ingredient = ingredientLine.ingredient;
+              if (!ingredient.trackInventory || ingredient.kind !== "GOODS") {
+                throw new OrderError(`L’ingrédient « ${ingredient.name} » doit être suivi en stock.`, "DEPENDENCY_MISSING");
+              }
+              const amount = ingredientLine.quantity.mul(line.quantity);
+              const previous = required.get(ingredient.id);
+              required.set(ingredient.id, { product: ingredient, quantity: (previous?.quantity ?? new Prisma.Decimal(0)).add(amount) });
+            }
+          } else {
+            const product = trackedById.get(line.productId);
+            if (!product) continue;
+            const previous = required.get(product.id);
+            required.set(product.id, { product, quantity: (previous?.quantity ?? new Prisma.Decimal(0)).add(line.quantity) });
+          }
+        }
+        for (const [productId, demand] of required) {
+          const product = demand.product;
           const balance = await tx.inventoryBalance.findUnique({
-            where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
+            where: { commerceId_productId: { commerceId: actor.commerceId, productId } },
           });
           const before = balance?.quantity ?? new Prisma.Decimal(0);
-          const delta = line.quantity.negated();
+          const delta = demand.quantity.negated();
           const after = before.plus(delta);
           if (after.isNegative()) {
-            throw new OrderError(`Stock insuffisant pour « ${product.name} » : ${before.toFixed(3)} disponible(s), ${line.quantity.toFixed(3)} requis.`, "DEPENDENCY_MISSING");
+            throw new OrderError(`Stock insuffisant pour « ${product.name} » : ${before.toFixed(3)} disponible(s), ${demand.quantity.toFixed(3)} requis.`, "DEPENDENCY_MISSING");
           }
-
-          const idempotencyKey = `order:${current.id}:complete:${product.id}`;
+          const idempotencyKey = `order:${current.id}:complete:${productId}`;
           const payloadHash = createHash("sha256").update(JSON.stringify({
-            orderId: current.id, productId: product.id, quantity: line.quantity.toFixed(3), orderNumber: current.orderNumber,
+            orderId: current.id, productId, quantity: demand.quantity.toFixed(3), orderNumber: current.orderNumber,
           })).digest("hex");
-          const priorMovement = await tx.inventoryMovement.findFirst({
-            where: { commerceId: actor.commerceId, idempotencyKey },
-          });
+          const priorMovement = await tx.inventoryMovement.findFirst({ where: { commerceId: actor.commerceId, idempotencyKey } });
           if (priorMovement) {
             if (priorMovement.payloadHash !== payloadHash) throw new OrderError("Sortie de stock déjà enregistrée avec un contenu différent.", "CONFLICT");
             continue;
           }
-
           const version = (balance?.version ?? 0) + 1;
           const updatedBalance = await tx.inventoryBalance.upsert({
-            where: { commerceId_productId: { commerceId: actor.commerceId, productId: product.id } },
-            create: { commerceId: actor.commerceId, productId: product.id, quantity: after, version },
+            where: { commerceId_productId: { commerceId: actor.commerceId, productId } },
+            create: { commerceId: actor.commerceId, productId, quantity: after, version },
             update: { quantity: after, version },
           });
           const movementId = createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
-          await tx.inventoryMovement.create({
-            data: {
-              id: movementId, commerceId: actor.commerceId, productId: product.id, actorId: actor.userId,
-              deviceId: "server-order-workflow", idempotencyKey, payloadHash, type: "ISSUE",
-              quantityDelta: delta, quantityAfter: after, reason: `Vente — commande ${current.orderNumber}`,
-              reference: current.orderNumber, version,
-            },
-          });
-          await tx.inventoryChange.create({
-            data: { commerceId: actor.commerceId, productId: product.id, serverVersion: version,
-              data: { productId: product.id, productName: product.name, sku: product.sku, unit: product.unit,
-                quantity: updatedBalance.quantity.toFixed(3), version, updatedAt: updatedBalance.updatedAt.toISOString() } },
-          });
-          await tx.auditLog.create({
-            data: { commerceId: actor.commerceId, actorId: actor.userId, action: "inventory.order_issue",
-              entityType: "inventory", entityId: product.id,
-              metadata: { orderId: current.id, orderNumber: current.orderNumber, movementId, quantityDelta: delta.toFixed(3),
-                quantityAfter: after.toFixed(3), currencyCode: current.currencyCode } },
-          });
+          await tx.inventoryMovement.create({ data: {
+            id: movementId, commerceId: actor.commerceId, productId, actorId: actor.userId,
+            deviceId: "server-order-workflow", idempotencyKey, payloadHash, type: "ISSUE",
+            quantityDelta: delta, quantityAfter: after, reason: `Consommation — commande ${current.orderNumber}`,
+            reference: current.orderNumber, version,
+          } });
+          await tx.inventoryChange.create({ data: {
+            commerceId: actor.commerceId, productId, serverVersion: version,
+            data: { productId, productName: product.name, sku: product.sku, unit: product.unit,
+              quantity: updatedBalance.quantity.toFixed(3), version, updatedAt: updatedBalance.updatedAt.toISOString() },
+          } });
+          await tx.auditLog.create({ data: {
+            commerceId: actor.commerceId, actorId: actor.userId, action: "inventory.order_issue",
+            entityType: "inventory", entityId: productId,
+            metadata: { orderId: current.id, orderNumber: current.orderNumber, movementId, quantityDelta: delta.toFixed(3),
+              quantityAfter: after.toFixed(3), currencyCode: current.currencyCode, source: recipeByProduct.size ? "recipe-or-direct-product" : "direct-product" },
+          } });
         }
       }
 
