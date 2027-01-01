@@ -14,11 +14,14 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Authentification requise." }, { status: 401, headers });
   if (!hasPermission(session.membership.role, "inventory.read")) return NextResponse.json({ error: "Permission insuffisante." }, { status: 403, headers });
   const orders = await prisma.purchaseOrder.findMany({ where: { commerceId: session.commerce.id },
-    include: { supplier: { select: { id: true, name: true } }, lines: { include: { product: { select: { id: true, name: true, unit: true } } } } },
+    include: { supplier: { select: { id: true, name: true } }, lines: { include: { product: { select: { id: true, name: true, unit: true } } } },
+      receipts: { include: { lines: true }, orderBy: { createdAt: "desc" } } },
     orderBy: [{ createdAt: "desc" }, { orderNumber: "desc" }], take: 100 });
   return NextResponse.json({ orders: orders.map(order => ({ ...order, lines: order.lines.map(line => ({
     ...line, orderedQuantity: line.orderedQuantity.toFixed(3), receivedQuantity: line.receivedQuantity.toFixed(3), unitCost: line.unitCost.toFixed(4)
-  })) })) }, { headers });
+  })), receipts: order.receipts.map(receipt => ({ ...receipt, lines: receipt.lines.map(line => ({
+    ...line, quantity: line.quantity.toFixed(3), unitCost: line.unitCost.toFixed(4)
+  })) })) })) }, { headers });
 }
 
 export async function POST(request: Request) {
