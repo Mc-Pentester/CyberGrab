@@ -54,6 +54,7 @@ CREATE TABLE "supplier_invoice_payments" (
   "invoice_id" TEXT NOT NULL,
   "cash_account_id" TEXT NOT NULL,
   "idempotency_key" VARCHAR(128) NOT NULL,
+  "payload_hash" VARCHAR(64) NOT NULL,
   "method" "PaymentMethod" NOT NULL,
   "amount" DECIMAL(12,2) NOT NULL,
   "currency_code" VARCHAR(3) NOT NULL,
