@@ -452,3 +452,27 @@ button, input, select, textarea { font: inherit; }
  .recipe-actions .button { width:100%; }
  .inventory-row__stock { justify-items:start; }
 }
+
+
+/* Fournisseurs, commandes et receptions d'approvisionnement */
+.purchase-management { width:min(100%,68rem); margin:1rem auto; display:grid; gap:1rem; }
+.purchase-management .workspace-card { width:100%; margin:0; }
+.purchase-management .inventory-form { margin:1rem 0; }
+.purchase-management .inventory-form label { min-width:0; }
+.purchase-management .inventory-form input,.purchase-management .inventory-form select { width:100%; min-height:2.8rem; padding:.65rem .75rem; color:var(--foreground); background:var(--surface); border:1px solid var(--line); border-radius:.65rem; }
+.purchase-management .recipe-lines { grid-column:1/-1; min-width:0; }
+.purchase-order { display:grid; gap:.8rem; padding:1rem 0; border-top:1px solid var(--line); }
+.purchase-order__line { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.65rem 0; border-top:1px solid var(--line); }
+.purchase-order__line > div { display:grid; gap:.2rem; min-width:0; }
+.purchase-order__line small { color:var(--muted); font-size:.82rem; }
+.purchase-order__line label { display:grid; gap:.3rem; min-width:7rem; color:var(--muted); font-size:.82rem; }
+.purchase-order__line input { width:8rem; min-height:2.5rem; padding:.5rem; color:var(--foreground); background:var(--surface); border:1px solid var(--line); border-radius:.6rem; }
+.purchase-order > .button { justify-self:start; }
+.form-success { padding:.8rem 1rem; border-radius:.7rem; color:#86efac; background:rgb(34 197 94 / 10%); }
+@media(max-width:600px) {
+ .purchase-management .inventory-form { grid-template-columns:minmax(0,1fr); }
+ .purchase-management .inventory-form h2,.purchase-management .inventory-form .button { grid-column:auto; }
+ .purchase-order__line { align-items:flex-start; flex-direction:column; }
+ .purchase-order__line input { width:100%; }
+ .purchase-order > .button { width:100%; }
+}
