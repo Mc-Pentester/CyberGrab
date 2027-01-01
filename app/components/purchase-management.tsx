@@ -6,7 +6,9 @@ import type { FormEvent } from "react";
 type StockItem = { productId: string; productName: string; unit: string; quantity: string };
 type Supplier = { id: string; name: string; contactName: string | null; phone: string | null; email: string | null; isActive: boolean };
 type OrderLine = { id: string; productId: string; orderedQuantity: string; receivedQuantity: string; unitCost: string; product: { id: string; name: string; unit: string } };
-type PurchaseOrder = { id: string; orderNumber: string; status: string; currencyCode: string; expectedAt: string | null; createdAt: string; supplier: { id: string; name: string }; lines: OrderLine[] };
+type ReceiptLine = { id: string; productId: string; quantity: string; unitCost: string };
+type Receipt = { id: string; createdAt: string; lines: ReceiptLine[] };
+type PurchaseOrder = { id: string; orderNumber: string; status: string; currencyCode: string; expectedAt: string | null; createdAt: string; supplier: { id: string; name: string }; lines: OrderLine[]; receipts: Receipt[] };
 type DraftLine = { productId: string; quantity: string; unitCost: string };
 type PendingReceipt = { idempotencyKey: string; lines: Array<{ lineId: string; quantity: string }> };
 
@@ -156,6 +158,16 @@ export function PurchaseManagement({ canEdit }: { canEdit: boolean }) {
           const receivable = order.status === "ORDERED" || order.status === "PARTIALLY_RECEIVED";
           return <article className="purchase-order" key={order.id}>
             <div className="recipe-card__top"><div><strong>{order.orderNumber} · {order.supplier.name}</strong><small>{order.currencyCode} · {new Date(order.createdAt).toLocaleDateString("fr-FR")}{order.expectedAt ? ` · prévue le ${new Date(order.expectedAt).toLocaleDateString("fr-FR")}` : ""}</small></div><strong>{order.status === "RECEIVED" ? "Réceptionnée" : order.status === "PARTIALLY_RECEIVED" ? "Partielle" : order.status === "CANCELLED" ? "Annulée" : "Commandée"}</strong></div>
+            {order.receipts?.length > 0 && <div className="purchase-order__history">
+              <strong>Historique des réceptions</strong>
+              {order.receipts.map(receipt => <div className="purchase-order__receipt" key={receipt.id}>
+                <small>{new Date(receipt.createdAt).toLocaleString("fr-FR")}</small>
+                {receipt.lines.map(line => {
+                  const product = order.lines.find(item => item.id === line.productId || item.productId === line.productId);
+                  return <small key={line.id}>{product?.product.name ?? "Article"} : +{line.quantity} · coût unitaire {line.unitCost} {order.currencyCode}</small>;
+                })}
+              </div>)}
+            </div>}
             {order.lines.map(line => {
               const remaining = Math.max(0, Number(line.orderedQuantity) - Number(line.receivedQuantity));
               return <div className="purchase-order__line" key={line.id}>
