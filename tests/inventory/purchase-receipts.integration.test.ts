@@ -34,7 +34,10 @@ async function setup(label: string) {
 }
 const line = (lineId: string, quantity: string) => ({ lineId, quantity: new Prisma.Decimal(quantity) });
 after(async () => {
-  if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
+  if (commerceIds.length) {
+    await prisma.inventoryMovement.deleteMany({ where: { commerceId: { in: commerceIds } } });
+    await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
+  }
   if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
 });
