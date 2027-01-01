@@ -27,7 +27,7 @@ async function setup(label: string) {
 const payment = (data: Awaited<ReturnType<typeof setup>>, amount: string, key: string) => recordSupplierInvoicePayment({
   commerceId: data.commerceId, userId: data.userId, membershipId: data.membershipId,
   invoiceId: data.invoiceId, cashAccountId: data.accountId, idempotencyKey: key,
-  amount: new Prisma.Decimal(amount), method: "BANK_TRANSFER" as PaymentMethod, reference: "VIR-TEST", paidAt: new Date()
+  amount: new Prisma.Decimal(amount), method: "BANK_TRANSFER" as PaymentMethod, reference: "VIR-TEST", paidAt: new Date("2027-01-01T00:00:00.000Z")
 });
 after(async () => {
   if (commerceIds.length) {
