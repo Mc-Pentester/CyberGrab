@@ -25,7 +25,7 @@ async function setup(label: string) {
   const order = await prisma.purchaseOrder.create({ data: {
     id: randomUUID(), commerceId: commerce.id, supplierId: supplier.id, orderNumber: "BC-" + suffix.slice(0, 8),
     status: "ORDERED", currencyCode: "HTG", orderedAt: new Date(), createdBy: user.id,
-    lines: { create: { id: randomUUID(), commerceId: commerce.id, productId: product.id, orderedQuantity: "10.000", unitCost: "125.5000" } }
+    lines: { create: { id: randomUUID(), productId: product.id, orderedQuantity: "10.000", unitCost: "125.5000" } }
   }, include: { lines: true } });
   return {
     actor: { userId: user.id, commerceId: commerce.id, membershipId: membership.id },
