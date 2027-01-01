@@ -37,6 +37,9 @@ export default async function WorkspacePage() {
           {hasPermission(session.membership.role, "inventory.read") ? (
             <Link className="button button--secondary" href="/espace/stocks">Stocks</Link>
           ) : null}
+          {hasPermission(session.membership.role, "finance.read") ? (
+            <Link className="button button--secondary" href="/espace/finances">Finances fournisseurs</Link>
+          ) : null}
           {hasPermission(session.membership.role, "audit.read") ? (
             <Link className="button button--secondary" href="/espace/journal">Journal d’audit</Link>
           ) : null}
