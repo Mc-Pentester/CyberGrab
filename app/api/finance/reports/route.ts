@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const accountId = url.searchParams.get("accountId");
   if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) || startAt > endAt) return NextResponse.json({ error: "Période de rapport invalide." }, { status: 400, headers });
   const where: Prisma.CashTransactionWhereInput = { commerceId: session.commerce.id, occurredAt: { gte: startAt, lte: endAt }, ...(accountId ? { cashAccountId: accountId } : {}) };
-  const [transactions, accounts, pendingPayments] = await Promise.all([
+  const [transactions, accounts, pendingPayments, grouped] = await Promise.all([
     prisma.cashTransaction.findMany({ where, include: { cashAccount: { select: { name: true } } }, orderBy: { occurredAt: "desc" }, take: 500 }),
     prisma.cashAccount.findMany({ where: { commerceId: session.commerce.id, isActive: true }, orderBy: { name: "asc" } }),
     prisma.payment.findMany({ where: { commerceId: session.commerce.id, status: "CAPTURED", cashTransaction: null },
