@@ -108,3 +108,12 @@ test("deux réceptions concurrentes ne peuvent pas dépasser la quantité comman
   assert.equal(balance.quantity.toFixed(3), "6.000");
   assert.equal(await prisma.purchaseOrderReceipt.count({ where: { commerceId: data.commerceId } }), 1);
 });
+
+test("une adhésion désactivée ne peut pas réceptionner une commande", async () => {
+  const data = await setup("Adhésion réception désactivée");
+  await prisma.membership.update({ where: { id: data.actor.membershipId }, data: { active: false } });
+  await assert.rejects(receivePurchaseOrder(data.actor, data.orderId, "inactive-user-01", [line(data.lineId, "1")]),
+    (error: unknown) => error instanceof PurchaseReceiptError && error.code === "FORBIDDEN");
+  assert.equal(await prisma.purchaseOrderReceipt.count({ where: { commerceId: data.commerceId } }), 0);
+  assert.equal(await prisma.inventoryBalance.count({ where: { commerceId: data.commerceId } }), 0);
+});
