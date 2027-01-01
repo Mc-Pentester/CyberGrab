@@ -245,6 +245,7 @@ model Product {
   price           Decimal       @db.Decimal(12, 2)
   currencyCode    String        @map("currency_code") @db.VarChar(3)
   trackInventory  Boolean       @default(false) @map("track_inventory")
+  minimumStock    Decimal       @default(0) @map("minimum_stock") @db.Decimal(14, 3)
   status          ProductStatus @default(ACTIVE)
   version         Int           @default(1)
   createdAt       DateTime      @default(now()) @map("created_at")
@@ -256,6 +257,8 @@ model Product {
   inventoryMovements InventoryMovement[]
   inventoryChanges InventoryChange[]
   orderLines OrderLine[]
+  recipe Recipe?
+  recipeIngredients RecipeIngredient[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, sku])
@@ -346,6 +349,44 @@ model InventoryChange {
   @@map("inventory_changes")
 }
 
+
+
+model Recipe {
+  id          String   @id
+  commerceId  String   @map("commerce_id")
+  productId   String   @map("product_id")
+  name        String   @db.VarChar(160)
+  isActive    Boolean  @default(true) @map("is_active")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  commerce    Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [commerceId, productId], references: [commerceId, id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, productId])
+  @@index([commerceId, isActive])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id                  String   @id
+  commerceId          String   @map("commerce_id")
+  recipeId            String   @map("recipe_id")
+  ingredientProductId String   @map("ingredient_product_id")
+  quantity            Decimal  @db.Decimal(14, 3)
+  unit                String   @db.VarChar(32)
+  createdAt           DateTime @default(now()) @map("created_at")
+  commerce            Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
+  recipe              Recipe   @relation(fields: [commerceId, recipeId], references: [commerceId, id], onDelete: Cascade)
+  ingredient          Product  @relation(fields: [commerceId, ingredientProductId], references: [commerceId, id], onDelete: Restrict)
+
+  @@unique([commerceId, id])
+  @@unique([commerceId, recipeId, ingredientProductId])
+  @@index([commerceId, ingredientProductId])
+  @@map("recipe_ingredients")
+}
 
 model Customer {
   id          String   @id
