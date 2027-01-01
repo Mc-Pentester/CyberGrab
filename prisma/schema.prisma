@@ -932,7 +932,7 @@ model CashTransaction {
   id             String             @id
   commerceId     String             @map("commerce_id")
   cashAccountId  String             @map("cash_account_id")
-  supplierPaymentId String?         @unique @map("supplier_payment_id")
+  supplierPaymentId String?         @map("supplier_payment_id")
   type           CashTransactionType
   amount         Decimal            @db.Decimal(14, 2)
   currencyCode   String             @map("currency_code") @db.VarChar(3)
@@ -945,6 +945,7 @@ model CashTransaction {
   supplierPayment SupplierInvoicePayment? @relation(fields: [commerceId, supplierPaymentId], references: [commerceId, id], onDelete: Restrict)
 
   @@unique([commerceId, id])
+  @@unique([commerceId, supplierPaymentId])
   @@index([commerceId, cashAccountId, occurredAt])
   @@index([commerceId, type, occurredAt])
   @@map("cash_transactions")
