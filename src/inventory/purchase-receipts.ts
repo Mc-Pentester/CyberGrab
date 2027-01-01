@@ -1,12 +1,13 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import { hasPermission } from "../auth/permissions";
 import { prisma } from "../server/prisma";
 
-export type PurchaseReceiptActor = { userId: string; commerceId: string };
+export type PurchaseReceiptActor = { userId: string; commerceId: string; membershipId: string };
 export type PurchaseReceiptLineInput = { lineId: string; quantity: Prisma.Decimal };
 export class PurchaseReceiptError extends Error {
-  constructor(message: string, public readonly code: "INVALID" | "NOT_FOUND" | "CONFLICT" = "INVALID") {
+  constructor(message: string, public readonly code: "INVALID" | "NOT_FOUND" | "CONFLICT" | "FORBIDDEN" = "INVALID") {
     super(message);
     this.name = "PurchaseReceiptError";
   }
@@ -33,6 +34,8 @@ export async function receivePurchaseOrder(
   try {
     return await prisma.$transaction(async tx => {
       await tx.$queryRawUnsafe('SELECT "id" FROM "commerces" WHERE "id" = $1 FOR UPDATE', actor.commerceId);
+      const membership = await tx.membership.findFirst({ where: { id: actor.membershipId, userId: actor.userId, commerceId: actor.commerceId, active: true, user: { disabledAt: null }, commerce: { status: "ACTIVE" } }, select: { role: true } });
+      if (!membership || !hasPermission(membership.role, "inventory.adjust")) throw new PurchaseReceiptError("Permission insuffisante.", "FORBIDDEN");
       const previous = await tx.purchaseOrderReceipt.findFirst({
         where: { commerceId: actor.commerceId, idempotencyKey },
       });
