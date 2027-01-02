@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { getCurrentSession } from "@/src/auth/current-session";
 import { hasPermission } from "@/src/auth/permissions";
 import { prisma } from "@/src/server/prisma";
+import { allocateRefunds, profitability } from "@/src/finance/profitability";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,9 +27,7 @@ export async function GET(request: Request) {
   const [orders, receipts, periodRefunds, expenses] = await Promise.all([
     prisma.order.findMany({
       where: { commerceId, status: "COMPLETED", createdAt: { gte: startAt, lte: endAt } },
-      include: {
-        lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } },
-      },
+      include: { lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.purchaseOrderReceiptLine.findMany({
@@ -60,7 +59,11 @@ export async function GET(request: Request) {
     if (bucket.quantity.gt(0)) unitCosts.set(key, bucket.value.div(bucket.quantity));
   }
 
-  const currencies = new Set<string>([...expenses.map(item => item.currencyCode), ...periodRefunds.map(item => item.payment.currencyCode)]);
+  const currencies = new Set<string>([
+    ...expenses.map(item => item.currencyCode),
+    ...periodRefunds.map(item => item.payment.currencyCode),
+    ...orders.map(order => order.currencyCode),
+  ]);
   const revenue = new Map<string, Prisma.Decimal>();
   const cogs = new Map<string, Prisma.Decimal>();
   const refunds = new Map<string, Prisma.Decimal>();
@@ -70,18 +73,25 @@ export async function GET(request: Request) {
     refunds.set(currency, (refunds.get(currency) ?? zero()).plus(refund.amount));
     refundsByOrder.set(refund.payment.orderId, (refundsByOrder.get(refund.payment.orderId) ?? zero()).plus(refund.amount));
   }
-  const productTotals = new Map<string, { name: string; currencyCode: string; quantity: Prisma.Decimal; sales: Prisma.Decimal; cost: Prisma.Decimal; missingCost: boolean }>();
-  const orderMargins: Array<{ orderNumber: string; currencyCode: string; revenue: string; costOfGoods: string; grossProfit: string; marginRate: string }> = [];
+
+  type ProductTotal = { name: string; currencyCode: string; quantity: Prisma.Decimal; sales: Prisma.Decimal; cost: Prisma.Decimal; missingCost: boolean };
+  const productTotals = new Map<string, ProductTotal>();
+  const orderMargins: Array<{ orderNumber: string; currencyCode: string; revenue: string; costOfGoods: string | null; grossProfit: string | null; marginRate: string | null; costComplete: boolean }> = [];
+  const uncostedByCurrency = new Map<string, number>();
   let uncostedLines = 0;
 
   for (const order of orders) {
     const currency = order.currencyCode;
-    currencies.add(currency);
     let orderRevenue = zero();
     let orderCost = zero();
-    for (const line of order.lines) {
-      const sales = line.lineTotal;
-      orderRevenue = orderRevenue.plus(sales);
+    let orderMissingCost = false;
+    const refunded = refundsByOrder.get(order.id) ?? zero();
+    const refundShares = allocateRefunds(order.lines.map(line => line.lineTotal), refunded);
+
+    for (const [index, line] of order.lines.entries()) {
+      // Le remboursement est réparti sur les produits au prorata de leur part du total de la commande.
+      const netSales = line.lineTotal.minus(refundShares[index] ?? zero());
+      orderRevenue = orderRevenue.plus(line.lineTotal);
       let lineCost = zero();
       let missingCost = false;
       const soldProduct = line.product;
@@ -100,22 +110,34 @@ export async function GET(request: Request) {
       } else {
         missingCost = true;
       }
-      if (missingCost) uncostedLines++;
+      if (missingCost) {
+        uncostedLines++;
+        uncostedByCurrency.set(currency, (uncostedByCurrency.get(currency) ?? 0) + 1);
+        orderMissingCost = true;
+      }
       orderCost = orderCost.plus(lineCost);
       const key = (line.productId ?? line.productName) + ":" + currency;
       const item = productTotals.get(key) ?? { name: line.productName, currencyCode: currency, quantity: zero(), sales: zero(), cost: zero(), missingCost: false };
       item.quantity = item.quantity.plus(line.quantity);
-      item.sales = item.sales.plus(sales);
+      item.sales = item.sales.plus(netSales);
       item.cost = item.cost.plus(lineCost);
       item.missingCost ||= missingCost;
       productTotals.set(key, item);
     }
-    const refunded = refundsByOrder.get(order.id) ?? zero();
+
     revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
     cogs.set(currency, (cogs.get(currency) ?? zero()).plus(orderCost));
-    orderMargins.push({ orderNumber: order.orderNumber, currencyCode: currency, revenue: money(orderRevenue.minus(refunded)),
-      costOfGoods: money(orderCost), grossProfit: money(orderRevenue.minus(refunded).minus(orderCost)),
-      marginRate: orderRevenue.isZero() ? "0.00" : money(orderRevenue.minus(refunded).minus(orderCost).div(orderRevenue).mul(100)) });
+    const netOrderRevenue = orderRevenue.minus(refunded);
+    const result = profitability(netOrderRevenue, orderCost, !orderMissingCost);
+    orderMargins.push({
+      orderNumber: order.orderNumber,
+      currencyCode: currency,
+      revenue: money(netOrderRevenue),
+      costOfGoods: result.costOfGoodsSold,
+      grossProfit: result.grossProfit,
+      marginRate: result.marginRate,
+      costComplete: !orderMissingCost,
+    });
   }
 
   const summary = [...currencies].sort().map(currencyCode => {
@@ -123,23 +145,52 @@ export async function GET(request: Request) {
     const refund = refunds.get(currencyCode) ?? zero();
     const netRevenue = sales.minus(refund);
     const cost = cogs.get(currencyCode) ?? zero();
-    const grossProfit = netRevenue.minus(cost);
+    const complete = (uncostedByCurrency.get(currencyCode) ?? 0) === 0;
+    const result = profitability(netRevenue, cost, complete);
     const operatingExpenses = expenses.filter(item => item.currencyCode === currencyCode).reduce((sum, item) => sum.plus(item.amount), zero());
-    return { currencyCode, grossRevenue: money(sales), refunds: money(refund), netRevenue: money(netRevenue),
-      costOfGoodsSold: money(cost), grossProfit: money(grossProfit),
-      grossMarginRate: netRevenue.isZero() ? "0.00" : money(grossProfit.div(netRevenue).mul(100)),
-      operatingExpenses: money(operatingExpenses), netProfit: money(grossProfit.minus(operatingExpenses)) };
+    return {
+      currencyCode,
+      grossRevenue: money(sales),
+      refunds: money(refund),
+      netRevenue: money(netRevenue),
+      costOfGoodsSold: result.costOfGoodsSold,
+      grossProfit: result.grossProfit,
+      grossMarginRate: result.marginRate,
+      operatingExpenses: money(operatingExpenses),
+      netProfit: result.grossProfit === null ? null : money(new Prisma.Decimal(result.grossProfit).minus(operatingExpenses)),
+      costComplete: complete,
+      uncostedLines: uncostedByCurrency.get(currencyCode) ?? 0,
+    };
   });
-  const products = [...productTotals.values()].map(item => ({ name: item.name, currencyCode: item.currencyCode,
-    quantity: item.quantity.toFixed(3), revenue: money(item.sales), costOfGoodsSold: money(item.cost),
-    grossProfit: money(item.sales.minus(item.cost)), marginRate: item.sales.isZero() ? "0.00" : money(item.sales.minus(item.cost).div(item.sales).mul(100)),
-    costComplete: !item.missingCost })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const products = [...productTotals.values()].map(item => {
+    const result = profitability(item.sales, item.cost, !item.missingCost);
+    return {
+      name: item.name,
+      currencyCode: item.currencyCode,
+      quantity: item.quantity.toFixed(3),
+      revenue: money(item.sales),
+      costOfGoodsSold: result.costOfGoodsSold,
+      grossProfit: result.grossProfit,
+      marginRate: result.marginRate,
+      costComplete: !item.missingCost,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+
   return NextResponse.json({
-    period: { start: startAt.toISOString(), end: endAt.toISOString() }, summary, products, orders: orderMargins,
-    costing: { method: "Coût moyen pondéré des réceptions d’approvisionnement connues, par article et devise.",
-      uncostedLines, complete: uncostedLines === 0,
-      limitations: ["Les coûts utilisent les recettes actuellement actives : les anciennes versions de recette ne sont pas historisées.",
-        "Les produits sans réception valorisée dans la devise de vente sont signalés comme coût incomplet.",
-        "Les charges d’exploitation correspondent aux sorties de trésorerie non liées aux règlements fournisseurs; les achats de stock sont comptabilisés en coût des ventes lors de la vente."] },
+    period: { start: startAt.toISOString(), end: endAt.toISOString() },
+    summary,
+    products,
+    orders: orderMargins,
+    costing: {
+      method: "Coût moyen pondéré des réceptions d’approvisionnement connues, par article et devise.",
+      uncostedLines,
+      complete: uncostedLines === 0,
+      limitations: [
+        "Les remboursements sont répartis entre les produits au prorata de leur montant dans la commande; les remboursements partiels par ligne ne sont pas enregistrés séparément.",
+        "Les coûts utilisent les recettes actuellement actives : les anciennes versions de recette ne sont pas historisées.",
+        "Tout coût manquant rend le bénéfice et la marge concernés indéterminés plutôt que de les assimiler à zéro.",
+        "Les charges d’exploitation correspondent aux sorties de trésorerie non liées aux règlements fournisseurs; les achats de stock sont comptabilisés en coût des ventes lors de la vente.",
+      ],
+    },
   }, { headers });
 }
