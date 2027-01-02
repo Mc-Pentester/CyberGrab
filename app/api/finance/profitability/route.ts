@@ -81,7 +81,8 @@ export async function GET(request: Request) {
     let orderCost = zero();
     let orderMissingCost = false;
     const refunded = refundsByOrder.get(order.id) ?? zero();
-    const refundShares = allocateRefunds([...order.lines.map(line => line.lineTotal), order.deliveryFee], refunded);\n    const unitCosts = weightedAverageUnitCosts(costReceipts, order.createdAt);
+    const refundShares = allocateRefunds([...order.lines.map(line => line.lineTotal), order.deliveryFee], refunded);
+    const unitCosts = weightedAverageUnitCosts(costReceipts, order.createdAt);
 
     for (const [index, line] of order.lines.entries()) {
       // Le remboursement est réparti sur les produits au prorata de leur part du total de la commande.
@@ -120,7 +121,9 @@ export async function GET(request: Request) {
       productTotals.set(key, item);
     }
 
-    // Les frais de livraison sont du chiffre d’affaires, sans être attribués artificiellement à un produit.\n    orderRevenue = orderRevenue.plus(order.deliveryFee);\n    revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
+    // Les frais de livraison sont du chiffre d’affaires, sans être attribués artificiellement à un produit.
+    orderRevenue = orderRevenue.plus(order.deliveryFee);
+    revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
     cogs.set(currency, (cogs.get(currency) ?? zero()).plus(orderCost));
     const netOrderRevenue = orderRevenue.minus(refunded);
     const result = profitability(netOrderRevenue, orderCost, !orderMissingCost);
