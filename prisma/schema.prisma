@@ -713,12 +713,15 @@ model Payment {
   amount         Decimal       @db.Decimal(12, 2)
   currencyCode   String        @map("currency_code") @db.VarChar(3)
   reference      String?       @db.VarChar(120)
+  cashAccountId  String?       @map("cash_account_id")
   status         PaymentStatus @default(CAPTURED)
   createdBy      String        @map("created_by")
   createdAt      DateTime      @default(now()) @map("created_at")
   commerce       Commerce      @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   order          Order         @relation(fields: [commerceId, orderId], references: [commerceId, id], onDelete: Restrict)
   refunds        PaymentRefund[]
+  cashAccount    CashAccount?  @relation(fields: [commerceId, cashAccountId], references: [commerceId, id], onDelete: Restrict)
+  cashTransaction CashTransaction?
 
   @@unique([commerceId, idempotencyKey])
   @@unique([commerceId, id])
@@ -737,6 +740,7 @@ model PaymentRefund {
   createdAt      DateTime @default(now()) @map("created_at")
   commerce       Commerce @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   payment        Payment  @relation(fields: [commerceId, paymentId], references: [commerceId, id], onDelete: Restrict)
+  cashTransaction CashTransaction?
 
   @@unique([commerceId, idempotencyKey])
   @@unique([commerceId, id])
@@ -897,6 +901,7 @@ model CashAccount {
   commerce       Commerce          @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   transactions   CashTransaction[]
   supplierPayments SupplierInvoicePayment[]
+  orderPayments Payment[]
 
   @@unique([commerceId, id])
   @@unique([commerceId, name, currencyCode])
@@ -934,6 +939,8 @@ model CashTransaction {
   commerceId     String             @map("commerce_id")
   cashAccountId  String             @map("cash_account_id")
   supplierPaymentId String?         @map("supplier_payment_id")
+  paymentId      String?            @map("payment_id")
+  refundId       String?            @map("refund_id")
   type           CashTransactionType
   amount         Decimal            @db.Decimal(14, 2)
   currencyCode   String             @map("currency_code") @db.VarChar(3)
@@ -944,9 +951,13 @@ model CashTransaction {
   commerce       Commerce           @relation(fields: [commerceId], references: [id], onDelete: Cascade)
   cashAccount    CashAccount        @relation(fields: [commerceId, cashAccountId], references: [commerceId, id], onDelete: Restrict)
   supplierPayment SupplierInvoicePayment? @relation(fields: [commerceId, supplierPaymentId], references: [commerceId, id], onDelete: Restrict)
+  payment        Payment?           @relation(fields: [commerceId, paymentId], references: [commerceId, id], onDelete: Restrict)
+  refund         PaymentRefund?     @relation(fields: [commerceId, refundId], references: [commerceId, id], onDelete: Restrict)
 
   @@unique([commerceId, id])
   @@unique([commerceId, supplierPaymentId])
+  @@unique([commerceId, paymentId])
+  @@unique([commerceId, refundId])
   @@index([commerceId, cashAccountId, occurredAt])
   @@index([commerceId, type, occurredAt])
   @@map("cash_transactions")

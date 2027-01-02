@@ -27,6 +27,7 @@ async function setup() {
   };
 }
 after(async () => {
+  if (commerceIds.length) await prisma.cashTransaction.deleteMany({ where: { commerceId: { in: commerceIds } } });
   if (commerceIds.length) await prisma.inventoryMovement.deleteMany({ where: { commerceId: { in: commerceIds } } });
   if (commerceIds.length) await prisma.commerce.deleteMany({ where: { id: { in: commerceIds } } });
   if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -179,6 +180,26 @@ test("empêche les paiements excessifs et limite les remboursements au montant e
   assert.equal(refunds.reduce((sum, item) => sum + Number(item.amount), 0), 10);
 });
 
+test("rapproche automatiquement les encaissements et remboursements sur le compte unique de la devise", async () => {
+  const { actor, product } = await setup();
+  const account = await prisma.cashAccount.create({ data: { id: randomUUID(), commerceId: actor.commerceId, name: "Caisse unique", currencyCode: "HTG", openingBalance: "100" } });
+  const create = createMutation(randomUUID(), product.id);
+  await applyOrderMutation(actor, "device-cash-reconcile", create);
+  const update = (version: number, payload: Record<string, unknown>): SyncMutation => ({
+    ...create, idempotencyKey: randomUUID(), operation: "update", baseVersion: version, localVersion: version + 1,
+    payload: payload as SyncMutation["payload"],
+  });
+  await applyOrderMutation(actor, "device-cash-reconcile", update(1, { payment: { amount: "10.00", method: "CASH" } }));
+  const payment = await prisma.payment.findFirstOrThrow({ where: { commerceId: actor.commerceId, orderId: create.entityId } });
+  assert.equal(payment.cashAccountId, account.id);
+  await applyOrderMutation(actor, "device-cash-reconcile", update(2, { refund: { paymentId: payment.id, amount: "4.00", reason: "Test remboursement" } }));
+  const transactions = await prisma.cashTransaction.findMany({ where: { commerceId: actor.commerceId } });
+  assert.equal(transactions.length, 2);
+  assert.equal(transactions.find(row => row.type === "INCOME")?.amount.toFixed(2), "10.00");
+  assert.equal(transactions.find(row => row.type === "EXPENSE")?.amount.toFixed(2), "4.00");
+  const balance = account.openingBalance.add(transactions.find(row => row.type === "INCOME")!.amount).sub(transactions.find(row => row.type === "EXPENSE")!.amount);
+  assert.equal(balance.toFixed(2), "106.00");
+});
 test("crée une commande à partir des prix serveur et déduplique le rejeu", async () => {
   const { actor, product } = await setup();
   const mutation = createMutation(randomUUID(), product.id);
