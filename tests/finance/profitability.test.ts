@@ -11,7 +11,7 @@ test("répartit les remboursements au prorata des lignes sans perte d'arrondi", 
 });
 test("retourne zéro pour une commande sans ligne ou sans montant positif", () => {
   assert.deepEqual(allocateRefunds([], new Prisma.Decimal("10")), []);
-  assert.equal(allocateRefunds([new Prisma.Decimal("0")], new Prisma.Decimal("10"))[0].toFixed(2), "0");
+  assert.equal(allocateRefunds([new Prisma.Decimal("0")], new Prisma.Decimal("10"))[0].toFixed(2), "0.00");
 });
 test("ne publie aucun bénéfice lorsque le coût est incomplet", () => {
   assert.deepEqual(profitability(new Prisma.Decimal("100"), new Prisma.Decimal("20"), false),
