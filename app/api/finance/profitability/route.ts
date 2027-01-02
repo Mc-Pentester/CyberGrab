@@ -26,8 +26,10 @@ export async function GET(request: Request) {
   const [orders, receipts, expenses] = await Promise.all([
     prisma.order.findMany({
       where: { commerceId, status: "COMPLETED", createdAt: { gte: startAt, lte: endAt } },
-      include: { lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } },
+      include: {
+        lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } },
         payments: { include: { refunds: { where: { createdAt: { gte: startAt, lte: endAt } } } } },
+      },
       orderBy: { createdAt: "asc" },
     }),
     prisma.purchaseOrderReceiptLine.findMany({
