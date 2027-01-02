@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/src/auth/current-session";
 import { hasPermission } from "@/src/auth/permissions";
 import { FinanceManagement } from "@/app/components/finance-management";
 import { FinanceReports } from "@/app/components/finance-reports";
+import { ProfitabilityReport } from "@/app/components/profitability-report";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function FinancePage() {
     </header>
     <section className="workspace-card workspace-card--intro"><p className="eyebrow">Gestion financière</p><h1>Factures fournisseurs et trésorerie</h1>
       <p className="workspace-card__welcome">Suivez les factures liées aux commandes, les règlements partiels ou complets, les dettes restantes et les sorties de trésorerie.</p></section>
+    <ProfitabilityReport />
     <FinanceReports canManage={hasPermission(session.membership.role, "finance.manage")} />
     <FinanceManagement canManage={hasPermission(session.membership.role, "finance.manage")} />
   </main>;
