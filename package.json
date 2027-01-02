@@ -28,7 +28,8 @@
     "test:orders": "node --conditions=react-server --import tsx --test tests/orders/orders.integration.test.ts",
     "test:dining": "node --conditions=react-server --import tsx --test tests/dining/dining.integration.test.ts",
     "test:inventory:purchasing": "node --conditions=react-server --import tsx --test tests/inventory/purchase-receipts.integration.test.ts",
-    "test:finance:suppliers": "node --conditions=react-server --import tsx --test tests/finance/supplier-invoices.integration.test.ts"
+    "test:finance:suppliers": "node --conditions=react-server --import tsx --test tests/finance/supplier-invoices.integration.test.ts",
+    "test:finance:profitability": "tsx --test tests/finance/profitability.test.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
