@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { getCurrentSession } from "@/src/auth/current-session";
 import { hasPermission } from "@/src/auth/permissions";
 import { prisma } from "@/src/server/prisma";
-import { allocateRefunds, profitability } from "@/src/finance/profitability";
+import { allocateRefunds, profitability, weightedAverageUnitCosts } from "@/src/finance/profitability";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,19 +45,14 @@ export async function GET(request: Request) {
   ]);
 
   // Coût moyen pondéré des réceptions connues, par article et devise.
-  const costBuckets = new Map<string, { quantity: Prisma.Decimal; value: Prisma.Decimal }>();
-  for (const receipt of receipts) {
-    const currency = receipt.purchaseOrderLine.purchaseOrder.currencyCode;
-    const key = receipt.productId + ":" + currency;
-    const bucket = costBuckets.get(key) ?? { quantity: zero(), value: zero() };
-    bucket.quantity = bucket.quantity.plus(receipt.quantity);
-    bucket.value = bucket.value.plus(receipt.quantity.mul(receipt.unitCost));
-    costBuckets.set(key, bucket);
-  }
-  const unitCosts = new Map<string, Prisma.Decimal>();
-  for (const [key, bucket] of costBuckets) {
-    if (bucket.quantity.gt(0)) unitCosts.set(key, bucket.value.div(bucket.quantity));
-  }
+  // Les réceptions restent datées pour valoriser chaque vente à sa date réelle.
+  const costReceipts = receipts.map(receipt => ({
+    productId: receipt.productId,
+    currencyCode: receipt.purchaseOrderLine.purchaseOrder.currencyCode,
+    quantity: receipt.quantity,
+    unitCost: receipt.unitCost,
+    receivedAt: receipt.createdAt,
+  }));
 
   const currencies = new Set<string>([
     ...expenses.map(item => item.currencyCode),
@@ -86,7 +81,7 @@ export async function GET(request: Request) {
     let orderCost = zero();
     let orderMissingCost = false;
     const refunded = refundsByOrder.get(order.id) ?? zero();
-    const refundShares = allocateRefunds(order.lines.map(line => line.lineTotal), refunded);
+    const refundShares = allocateRefunds([...order.lines.map(line => line.lineTotal), order.deliveryFee], refunded);\n    const unitCosts = weightedAverageUnitCosts(costReceipts, order.createdAt);
 
     for (const [index, line] of order.lines.entries()) {
       // Le remboursement est réparti sur les produits au prorata de leur part du total de la commande.
@@ -125,7 +120,7 @@ export async function GET(request: Request) {
       productTotals.set(key, item);
     }
 
-    revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
+    // Les frais de livraison sont du chiffre d’affaires, sans être attribués artificiellement à un produit.\n    orderRevenue = orderRevenue.plus(order.deliveryFee);\n    revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
     cogs.set(currency, (cogs.get(currency) ?? zero()).plus(orderCost));
     const netOrderRevenue = orderRevenue.minus(refunded);
     const result = profitability(netOrderRevenue, orderCost, !orderMissingCost);
@@ -182,11 +177,11 @@ export async function GET(request: Request) {
     products,
     orders: orderMargins,
     costing: {
-      method: "Coût moyen pondéré des réceptions d’approvisionnement connues, par article et devise.",
+      method: "Coût moyen pondéré des réceptions d’approvisionnement connues à la date de chaque vente, par article et devise.",
       uncostedLines,
       complete: uncostedLines === 0,
       limitations: [
-        "Les remboursements sont répartis entre les produits au prorata de leur montant dans la commande; les remboursements partiels par ligne ne sont pas enregistrés séparément.",
+        "Les remboursements sont répartis au prorata entre les lignes de produits et les frais de livraison; les remboursements partiels par ligne ne sont pas enregistrés séparément.",
         "Les coûts utilisent les recettes actuellement actives : les anciennes versions de recette ne sont pas historisées.",
         "Tout coût manquant rend le bénéfice et la marge concernés indéterminés plutôt que de les assimiler à zéro.",
         "Les charges d’exploitation correspondent aux sorties de trésorerie non liées aux règlements fournisseurs; les achats de stock sont comptabilisés en coût des ventes lors de la vente.",
