@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const [orders, receipts, expenses] = await Promise.all([
     prisma.order.findMany({
       where: { commerceId, status: "COMPLETED", createdAt: { gte: startAt, lte: endAt } },
-      include: { lines: { include: { product: { include: { recipe: { where: { isActive: true }, include: { ingredients: true } } } } } },
+      include: { lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } },
         payments: { include: { refunds: { where: { createdAt: { gte: startAt, lte: endAt } } } } },
       orderBy: { createdAt: "asc" },
     }),
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
       const soldProduct = line.product;
       if (soldProduct?.kind === "SERVICE") {
         lineCost = zero();
-      } else if (soldProduct?.recipe) {
+      } else if (soldProduct?.recipe?.isActive) {
         for (const ingredient of soldProduct.recipe.ingredients) {
           const unitCost = unitCosts.get(ingredient.ingredientProductId + ":" + currency);
           if (!unitCost) { missingCost = true; continue; }
