@@ -24,3 +24,30 @@ export function profitability(netRevenue: Prisma.Decimal, cost: Prisma.Decimal, 
     marginRate: netRevenue.isZero() ? "0.00" : grossProfit.div(netRevenue).mul(100).toDecimalPlaces(2).toFixed(2),
   };
 }
+
+
+export type CostReceipt = {
+  productId: string;
+  currencyCode: string;
+  quantity: Prisma.Decimal;
+  unitCost: Prisma.Decimal;
+  receivedAt: Date;
+};
+
+/** Calcule le coût moyen pondéré uniquement avec les réceptions déjà effectuées à la date de vente. */
+export function weightedAverageUnitCosts(receipts: CostReceipt[], saleAt: Date): Map<string, Prisma.Decimal> {
+  const buckets = new Map<string, { quantity: Prisma.Decimal; value: Prisma.Decimal }>();
+  for (const receipt of receipts) {
+    if (receipt.receivedAt > saleAt) continue;
+    const key = receipt.productId + ":" + receipt.currencyCode;
+    const bucket = buckets.get(key) ?? { quantity: zero(), value: zero() };
+    bucket.quantity = bucket.quantity.plus(receipt.quantity);
+    bucket.value = bucket.value.plus(receipt.quantity.mul(receipt.unitCost));
+    buckets.set(key, bucket);
+  }
+  const costs = new Map<string, Prisma.Decimal>();
+  for (const [key, bucket] of buckets) {
+    if (bucket.quantity.gt(0)) costs.set(key, bucket.value.div(bucket.quantity));
+  }
+  return costs;
+}
