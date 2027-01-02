@@ -21,3 +21,23 @@ test("calcule le taux de marge sur le chiffre d'affaires net", () => {
   assert.deepEqual(profitability(new Prisma.Decimal("75"), new Prisma.Decimal("25"), true),
     { costOfGoodsSold: "25.00", grossProfit: "50.00", marginRate: "66.67" });
 });
+
+
+test("exclut les réceptions postérieures à la vente du coût moyen pondéré", async () => {
+  const { weightedAverageUnitCosts } = await import("../../src/finance/profitability");
+  const receipts = [
+    { productId: "p1", currencyCode: "HTG", quantity: new Prisma.Decimal("10"), unitCost: new Prisma.Decimal("5"), receivedAt: new Date("2026-01-01T10:00:00Z") },
+    { productId: "p1", currencyCode: "HTG", quantity: new Prisma.Decimal("10"), unitCost: new Prisma.Decimal("15"), receivedAt: new Date("2026-01-03T10:00:00Z") },
+  ];
+  const beforeSecondReceipt = weightedAverageUnitCosts(receipts, new Date("2026-01-02T12:00:00Z"));
+  const afterSecondReceipt = weightedAverageUnitCosts(receipts, new Date("2026-01-04T12:00:00Z"));
+  assert.equal(beforeSecondReceipt.get("p1:HTG")?.toFixed(2), "5.00");
+  assert.equal(afterSecondReceipt.get("p1:HTG")?.toFixed(2), "10.00");
+});
+
+test("répartit un remboursement entre lignes et frais de livraison", () => {
+  const shares = allocateRefunds([new Prisma.Decimal("80"), new Prisma.Decimal("20")], new Prisma.Decimal("25"));
+  assert.equal(shares[0].plus(shares[1]).toFixed(2), "25.00");
+  assert.equal(shares[0].toFixed(2), "20.00");
+  assert.equal(shares[1].toFixed(2), "5.00");
+});
