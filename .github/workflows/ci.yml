@@ -101,6 +101,9 @@ jobs:
       - name: Tester les calculs de rentabilité et les remboursements
         run: npm run test:finance:profitability
 
+      - name: Tester le seuil de rentabilité, les prévisions et les alertes financières
+        run: npm run test:finance:advanced
+
       - name: Vérifier ESLint
         run: npm run lint
 
