@@ -23,12 +23,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Période de rapport invalide." }, { status: 400, headers });
   }
   const commerceId = session.commerce.id;
-  const [orders, receipts, expenses] = await Promise.all([
+  const [orders, receipts, periodRefunds, expenses] = await Promise.all([
     prisma.order.findMany({
       where: { commerceId, status: "COMPLETED", createdAt: { gte: startAt, lte: endAt } },
       include: {
         lines: { include: { product: { include: { recipe: { include: { ingredients: true } } } } } },
-        payments: { include: { refunds: { where: { createdAt: { gte: startAt, lte: endAt } } } } },
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -36,8 +35,12 @@ export async function GET(request: Request) {
       where: { commerceId, createdAt: { lte: endAt } },
       include: { purchaseOrderLine: { include: { purchaseOrder: { select: { currencyCode: true } } } } },
     }),
+    prisma.paymentRefund.findMany({
+      where: { commerceId, createdAt: { gte: startAt, lte: endAt } },
+      include: { payment: { select: { orderId: true, currencyCode: true } } },
+    }),
     prisma.cashTransaction.findMany({
-      where: { commerceId, type: "EXPENSE", supplierPaymentId: null, occurredAt: { gte: startAt, lte: endAt } },
+      where: { commerceId, type: "EXPENSE", supplierPaymentId: null, refundId: null, occurredAt: { gte: startAt, lte: endAt } },
       select: { amount: true, currencyCode: true },
     }),
   ]);
@@ -57,10 +60,16 @@ export async function GET(request: Request) {
     if (bucket.quantity.gt(0)) unitCosts.set(key, bucket.value.div(bucket.quantity));
   }
 
-  const currencies = new Set<string>(expenses.map(item => item.currencyCode));
+  const currencies = new Set<string>([...expenses.map(item => item.currencyCode), ...periodRefunds.map(item => item.payment.currencyCode)]);
   const revenue = new Map<string, Prisma.Decimal>();
   const cogs = new Map<string, Prisma.Decimal>();
   const refunds = new Map<string, Prisma.Decimal>();
+  const refundsByOrder = new Map<string, Prisma.Decimal>();
+  for (const refund of periodRefunds) {
+    const currency = refund.payment.currencyCode;
+    refunds.set(currency, (refunds.get(currency) ?? zero()).plus(refund.amount));
+    refundsByOrder.set(refund.payment.orderId, (refundsByOrder.get(refund.payment.orderId) ?? zero()).plus(refund.amount));
+  }
   const productTotals = new Map<string, { name: string; currencyCode: string; quantity: Prisma.Decimal; sales: Prisma.Decimal; cost: Prisma.Decimal; missingCost: boolean }>();
   const orderMargins: Array<{ orderNumber: string; currencyCode: string; revenue: string; costOfGoods: string; grossProfit: string; marginRate: string }> = [];
   let uncostedLines = 0;
@@ -101,10 +110,9 @@ export async function GET(request: Request) {
       item.missingCost ||= missingCost;
       productTotals.set(key, item);
     }
-    const refunded = order.payments.reduce((sum, payment) => sum.plus(payment.refunds.reduce((inner, refund) => inner.plus(refund.amount), zero())), zero());
+    const refunded = refundsByOrder.get(order.id) ?? zero();
     revenue.set(currency, (revenue.get(currency) ?? zero()).plus(orderRevenue));
     cogs.set(currency, (cogs.get(currency) ?? zero()).plus(orderCost));
-    refunds.set(currency, (refunds.get(currency) ?? zero()).plus(refunded));
     orderMargins.push({ orderNumber: order.orderNumber, currencyCode: currency, revenue: money(orderRevenue.minus(refunded)),
       costOfGoods: money(orderCost), grossProfit: money(orderRevenue.minus(refunded).minus(orderCost)),
       marginRate: orderRevenue.isZero() ? "0.00" : money(orderRevenue.minus(refunded).minus(orderCost).div(orderRevenue).mul(100)) });
