@@ -98,6 +98,9 @@ jobs:
       - name: Tester les factures fournisseurs, paiements et mouvements de trésorerie
         run: npm run test:finance:suppliers
 
+      - name: Tester les calculs de rentabilité et les remboursements
+        run: npm run test:finance:profitability
+
       - name: Vérifier ESLint
         run: npm run lint
 
